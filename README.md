@@ -53,7 +53,7 @@
    ```bash
    git clone https://github.com/aliii-codes/Orbit.git
    cd Orbit
-   uv sync  # or pip install -r requirements.txt
+   uv sync  
    ```
 
 2. **Environment Variables**  
