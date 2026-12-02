@@ -47,6 +47,60 @@ class TestConfig:
         assert "subreddits" in result
 
 
+class TestProviderKeys:
+    def _config_with_provider(self, tmp_path, monkeypatch, provider):
+        import Backend.config as cfg
+        path = str(tmp_path / "provider_config.json")
+        monkeypatch.setattr(cfg, "CONFIG_PATH", path)
+        cfg.save_config({**cfg.DEFAULT_CONFIG, "llm_provider": provider})
+        return cfg
+
+    def test_groq_requires_groq_key(self, tmp_path, monkeypatch):
+        import Backend.config as cfg
+        self._config_with_provider(tmp_path, monkeypatch, "groq")
+        assert cfg.get_llm_provider() == "groq"
+        assert "GROQ_API_KEY" in cfg.get_required_env_keys()
+        assert "OPENAI_API_KEY" not in cfg.get_required_env_keys()
+
+    def test_openai_requires_openai_key(self, tmp_path, monkeypatch):
+        import Backend.config as cfg
+        self._config_with_provider(tmp_path, monkeypatch, "openai")
+        assert cfg.get_llm_provider() == "openai"
+        assert "OPENAI_API_KEY" in cfg.get_required_env_keys()
+        assert "GROQ_API_KEY" not in cfg.get_required_env_keys()
+
+    def test_anthropic_requires_anthropic_key(self, tmp_path, monkeypatch):
+        import Backend.config as cfg
+        self._config_with_provider(tmp_path, monkeypatch, "anthropic")
+        assert "ANTHROPIC_API_KEY" in cfg.get_required_env_keys()
+        assert "GROQ_API_KEY" not in cfg.get_required_env_keys()
+
+    def test_ollama_needs_no_api_key(self, tmp_path, monkeypatch):
+        import Backend.config as cfg
+        self._config_with_provider(tmp_path, monkeypatch, "ollama")
+        required = cfg.get_required_env_keys()
+        assert "GROQ_API_KEY" not in required
+        assert "OPENAI_API_KEY" not in required
+        assert "ANTHROPIC_API_KEY" not in required
+        # The always required keys are still there.
+        assert "GITHUB_TOKEN" in required
+        assert "GMAIL_USER" in required
+        assert "GMAIL_APP_PASSWORD" in required
+
+    def test_required_keys_are_always_present(self, tmp_path, monkeypatch):
+        import Backend.config as cfg
+        self._config_with_provider(tmp_path, monkeypatch, "openai")
+        required = cfg.get_required_env_keys()
+        for key in ("GITHUB_TOKEN", "GMAIL_USER", "GMAIL_APP_PASSWORD"):
+            assert key in required
+
+    def test_default_provider_is_groq(self, tmp_path, monkeypatch):
+        import Backend.config as cfg
+        path = str(tmp_path / "empty_config.json")
+        monkeypatch.setattr(cfg, "CONFIG_PATH", path)
+        assert cfg.get_llm_provider() == "groq"
+
+
 class TestHistory:
     def test_save_and_load_history(self, tmp_path, monkeypatch):
         import Backend.config as cfg

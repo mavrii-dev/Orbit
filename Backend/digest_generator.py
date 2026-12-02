@@ -17,11 +17,11 @@ ASSISTANT_NAME = "Orbit"
 @lru_cache(maxsize=1)
 def _get_llm_client():
     """Lazily create the LLM client based on config."""
-    from Backend.config import load_config
+    from Backend.config import LLM_DEFAULT_MODELS, get_llm_provider, load_config
 
     config = load_config()
-    provider = config.get("llm_provider", "groq")
-    model = config.get("llm_model", "llama-3.3-70b-versatile")
+    provider = get_llm_provider()
+    model = config.get("llm_model") or LLM_DEFAULT_MODELS.get(provider, "llama-3.3-70b-versatile")
 
     if provider == "groq":
         from groq import Groq

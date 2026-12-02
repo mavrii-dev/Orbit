@@ -7,7 +7,7 @@ import requests
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QDialog, QFrame, QHBoxLayout, QLabel,
+    QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
     QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
     QPushButton, QSystemTrayIcon, QTextEdit, QTimeEdit, QVBoxLayout,
     QWidget, QStackedWidget,
@@ -19,8 +19,8 @@ from pathlib import Path
 # Path(__file__).resolve().parent.parent / 'Backend'
 
 from Backend.config import (
-    CONFIG_PATH, HISTORY_PATH, load_config, save_config,
-    load_history, save_to_history, ensure_config,
+    CONFIG_PATH, HISTORY_PATH, LLM_DEFAULT_MODELS, ensure_config,
+    get_llm_provider, load_config, load_history, save_config, save_to_history,
 )
 
 logger = logging.getLogger(__name__)
@@ -255,12 +255,38 @@ QDialog {
 class FirstRunWizard(QDialog):
     """Dialog shown on first launch when .env keys are missing."""
 
+    # Provider -> (env key, field label). An empty key means no key is needed.
+    PROVIDER_FIELDS = {
+        "groq": ("GROQ_API_KEY", "Groq API Key"),
+        "openai": ("OPENAI_API_KEY", "OpenAI API Key"),
+        "anthropic": ("ANTHROPIC_API_KEY", "Anthropic API Key"),
+        "ollama": ("", ""),
+    }
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Orbit — Setup")
         self.setMinimumSize(480, 400)
         self.setStyleSheet(STYLE)
+        self.fields: dict[str, QLineEdit] = {}
+        self._provider_key = ""
         self._build_ui()
+
+    def _make_field(self, key: str, label_text: str, box: QVBoxLayout) -> QLineEdit:
+        """Create a labelled input, register it under `key` and add it to `box`."""
+        lbl = QLabel(label_text.upper())
+        lbl.setObjectName("section_title")
+        box.addWidget(lbl)
+
+        inp = QLineEdit()
+        inp.setEchoMode(
+            QLineEdit.EchoMode.Password
+            if "PASSWORD" in key or "TOKEN" in key or "KEY" in key
+            else QLineEdit.EchoMode.Normal
+        )
+        box.addWidget(inp)
+        self.fields[key] = inp
+        return inp
 
     def _build_ui(self):
         layout = QVBoxLayout(self)
@@ -278,24 +304,34 @@ class FirstRunWizard(QDialog):
 
         layout.addSpacing(12)
 
-        self.fields = {}
-        env_vars = [
-            ("GITHUB_TOKEN", "GitHub Personal Access Token", ""),
-            ("GROQ_API_KEY", "Groq API Key", ""),
-            ("GMAIL_USER", "Gmail Address", ""),
-            ("GMAIL_APP_PASSWORD", "Gmail App Password", ""),
-        ]
+        provider_lbl = QLabel("LLM PROVIDER")
+        provider_lbl.setObjectName("section_title")
+        layout.addWidget(provider_lbl)
 
-        for key, label_text, placeholder in env_vars:
-            lbl = QLabel(label_text.upper())
-            lbl.setObjectName("section_title")
-            layout.addWidget(lbl)
-            inp = QLineEdit()
-            inp.setPlaceholderText(placeholder)
-            inp.setEchoMode(QLineEdit.EchoMode.Password if "PASSWORD" in key or "TOKEN" in key else QLineEdit.EchoMode.Normal)
-            layout.addWidget(inp)
-            self.fields[key] = inp
-            layout.addSpacing(4)
+        self.provider_input = QComboBox()
+        self.provider_input.addItems(list(self.PROVIDER_FIELDS.keys()))
+        self.provider_input.setCurrentText(get_llm_provider())
+        self.provider_input.currentTextChanged.connect(self._rebuild_provider_field)
+        layout.addWidget(self.provider_input)
+        layout.addSpacing(8)
+
+        # The provider specific key field is rebuilt when the provider changes.
+        self._provider_field_box = QVBoxLayout()
+        layout.addLayout(self._provider_field_box)
+
+        # The keys that are needed regardless of the provider.
+        self._common_field_box = QVBoxLayout()
+        layout.addLayout(self._common_field_box)
+
+        for key, label_text in (
+            ("GITHUB_TOKEN", "GitHub Personal Access Token"),
+            ("GMAIL_USER", "Gmail Address"),
+            ("GMAIL_APP_PASSWORD", "Gmail App Password"),
+        ):
+            self._make_field(key, label_text, self._common_field_box)
+            self._common_field_box.addSpacing(4)
+
+        self._rebuild_provider_field(self.provider_input.currentText())
 
         layout.addSpacing(16)
 
@@ -304,6 +340,41 @@ class FirstRunWizard(QDialog):
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
         btn.clicked.connect(self._save)
         layout.addWidget(btn)
+
+    def _clear_provider_field(self) -> None:
+        """Remove the provider specific field and its input."""
+        if self._provider_key:
+            self.fields.pop(self._provider_key, None)
+            self._provider_key = ""
+
+        while self._provider_field_box.count():
+            item = self._provider_field_box.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.setParent(None)
+                widget.deleteLater()
+
+    def _rebuild_provider_field(self, provider: str) -> None:
+        """Show only the API key field that the selected provider needs."""
+        self._clear_provider_field()
+
+        key, label_text = self.PROVIDER_FIELDS.get(provider, ("", ""))
+        if not key:
+            hint = QLabel("Ollama runs locally — no API key is required.")
+            hint.setObjectName("status")
+            self._provider_field_box.addWidget(hint)
+            return
+
+        lbl = QLabel(label_text.upper())
+        lbl.setObjectName("section_title")
+        self._provider_field_box.addWidget(lbl)
+
+        inp = QLineEdit()
+        inp.setEchoMode(QLineEdit.EchoMode.Password)
+        self._provider_field_box.addWidget(inp)
+
+        self.fields[key] = inp
+        self._provider_key = key
 
     def _save(self):
         env_path = os.path.join(os.path.dirname(__file__), "..", ".env")
@@ -327,6 +398,20 @@ class FirstRunWizard(QDialog):
         with open(env_path, "w") as f:
             for k, v in existing.items():
                 f.write(f"{k}={v}\n")
+
+        # Remember the chosen provider so only its key is required later on.
+        provider = self.provider_input.currentText().strip().lower()
+        try:
+            cfg = load_config()
+            previous_provider = str(cfg.get("llm_provider", "groq")).strip().lower()
+            model = str(cfg.get("llm_model", "") or "")
+            if not model or model == LLM_DEFAULT_MODELS.get(previous_provider):
+                model = LLM_DEFAULT_MODELS.get(provider, model)
+            cfg["llm_provider"] = provider
+            cfg["llm_model"] = model
+            save_config(cfg)
+        except Exception as e:
+            logger.error("Could not persist the LLM provider: %s", e)
 
         # Reload dotenv
         from dotenv import load_dotenv
@@ -1077,8 +1162,16 @@ class MainWindow(QMainWindow):
         self.config["subreddits"] = _parse_csv(self.subreddits_input.text())
         self.config["devto_tags"] = _parse_csv(self.devto_tags_input.text())
         self.config["trending_languages"] = _parse_csv(self.trending_langs_input.text())
-        self.config["llm_provider"] = self.llm_provider_input.text().strip() or "groq"
-        self.config["llm_model"] = self.llm_model_input.text().strip() or "llama-3.3-70b-versatile"
+
+        # Keep the model in sync when the provider changes.
+        provider = self.llm_provider_input.text().strip().lower() or "groq"
+        previous_provider = str(self.config.get("llm_provider", "groq")).strip().lower()
+        model = self.llm_model_input.text().strip()
+        previous_default = LLM_DEFAULT_MODELS.get(previous_provider)
+        if not model or (previous_default and model == previous_default):
+            model = LLM_DEFAULT_MODELS.get(provider, model)
+        self.config["llm_provider"] = provider
+        self.config["llm_model"] = model or LLM_DEFAULT_MODELS.get(provider, "")
 
         channels = [ch for ch, cb in self.channel_checks.items() if cb.isChecked()]
         self.config["notification_channels"] = channels if channels else ["email"]

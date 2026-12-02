@@ -28,6 +28,25 @@ DEFAULT_CONFIG = {
     "discord_webhook_url": "",
 }
 
+# Keys that are always needed, independent of the LLM provider.
+REQUIRED_ENV_KEYS = ["GITHUB_TOKEN", "GMAIL_USER", "GMAIL_APP_PASSWORD"]
+
+# The API key each LLM provider needs. Ollama runs locally and needs none.
+LLM_PROVIDER_KEYS = {
+    "groq": "GROQ_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "anthropic": "ANTHROPIC_API_KEY",
+    "ollama": "",
+}
+
+# Default model per provider, used when the provider changes.
+LLM_DEFAULT_MODELS = {
+    "groq": "llama-3.3-70b-versatile",
+    "openai": "gpt-4o-mini",
+    "anthropic": "claude-3-5-haiku-latest",
+    "ollama": "ollama/llama3.2",
+}
+
 
 def load_config() -> dict:
     """Load config from disk, creating with defaults if missing."""
@@ -60,6 +79,34 @@ def ensure_config() -> None:
     if not os.path.exists(CONFIG_PATH):
         save_config(DEFAULT_CONFIG)
         logger.info("Created default config at %s", CONFIG_PATH)
+
+
+def get_llm_provider() -> str:
+    """Return the configured LLM provider (defaults to groq)."""
+    provider = str(load_config().get("llm_provider", "groq")).strip().lower()
+    return provider or "groq"
+
+
+def get_llm_provider_key(provider: str | None = None) -> str:
+    """Return the API key the given provider needs (empty when it needs none).
+
+    Unknown providers fall back to the default provider's key.
+    """
+    name = (provider or get_llm_provider()).strip().lower()
+    key = LLM_PROVIDER_KEYS.get(name)
+    if key is None:
+        logger.warning("Unknown LLM provider '%s', using the default provider's key", name)
+        key = LLM_PROVIDER_KEYS["groq"]
+    return key
+
+
+def get_required_env_keys() -> list[str]:
+    """Return the .env keys required for the configured LLM provider."""
+    keys = list(REQUIRED_ENV_KEYS)
+    provider_key = get_llm_provider_key()
+    if provider_key:
+        keys.append(provider_key)
+    return keys
 
 
 def load_history() -> list[dict]:
