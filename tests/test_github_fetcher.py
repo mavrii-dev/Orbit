@@ -53,6 +53,43 @@ def mock_github_client():
         yield client, repo
 
 
+class TestGitHubClientCache:
+    def test_client_is_cached_per_token(self, monkeypatch):
+        """A token that changes after import must produce a new client."""
+        from Backend.github_fetcher import (
+            _get_github_client,
+            clear_github_client_cache,
+        )
+
+        clear_github_client_cache()
+
+        monkeypatch.setenv("GITHUB_TOKEN", "token-one")
+        first = _get_github_client()
+
+        monkeypatch.setenv("GITHUB_TOKEN", "token-two")
+        second = _get_github_client()
+
+        assert first is not second
+
+    def test_same_token_reuses_the_client(self, monkeypatch):
+        from Backend.github_fetcher import (
+            _get_github_client,
+            clear_github_client_cache,
+        )
+
+        clear_github_client_cache()
+        monkeypatch.setenv("GITHUB_TOKEN", "token-one")
+
+        assert _get_github_client() is _get_github_client()
+
+    def test_missing_token_raises(self, monkeypatch):
+        from Backend.github_fetcher import _get_github_client
+
+        monkeypatch.delenv("GITHUB_TOKEN", raising=False)
+        with pytest.raises(ValueError):
+            _get_github_client()
+
+
 class TestFetchRepoData:
     def test_pull_requests_are_excluded_from_issues(self, mock_github_client):
         """GitHub returns PRs through the issues endpoint; they must not count twice."""

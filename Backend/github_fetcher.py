@@ -1,4 +1,5 @@
 import logging
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
@@ -13,26 +14,34 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-GITHUB_TOKEN: str | None = None
-
 
 def _get_github_token() -> str | None:
-    """Lazily resolve GitHub token."""
-    global GITHUB_TOKEN
-    if GITHUB_TOKEN is None:
-        import os
-        GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
-    return GITHUB_TOKEN
+    """Resolve the GitHub token from the environment."""
+    return os.getenv("GITHUB_TOKEN")
 
 
 @lru_cache(maxsize=1)
+def _build_github_client(token: str) -> Github:
+    """Create a PyGithub client for the given token (cached per token)."""
+    auth = Auth.Token(token)
+    return Github(auth=auth)
+
+
 def _get_github_client() -> Github:
-    """Create a PyGithub client (cached)."""
+    """Return a cached GitHub client for the token that is currently set.
+
+    The token is read on every call, so a token that was written after the
+    module was imported is picked up. The client itself is cached per token.
+    """
     token = _get_github_token()
     if not token:
         raise ValueError("GITHUB_TOKEN is not set. Please add it to your .env file.")
-    auth = Auth.Token(token)
-    return Github(auth=auth)
+    return _build_github_client(token)
+
+
+def clear_github_client_cache() -> None:
+    """Drop the cached GitHub client (e.g. after the token changed)."""
+    _build_github_client.cache_clear()
 
 
 def _check_rate_limit(g: Github) -> None:

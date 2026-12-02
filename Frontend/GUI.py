@@ -1178,9 +1178,11 @@ class MainWindow(QMainWindow):
         self.config["slack_webhook_url"] = self.slack_webhook_input.text().strip()
         self.config["discord_webhook_url"] = self.discord_webhook_input.text().strip()
 
-        # Clear cached LLM client so new provider/model takes effect
+        # Clear cached clients so a new token, provider or model takes effect
         from Backend.digest_generator import _get_llm_client
+        from Backend.github_fetcher import clear_github_client_cache
         _get_llm_client.cache_clear()
+        clear_github_client_cache()
 
         self._save_config()
         self._set_status("Config saved ✓", "ok")
