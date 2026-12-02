@@ -27,4 +27,9 @@ def get_enabled_sources(source_states: dict[str, bool]) -> list[SourcePlugin]:
     return [s for key, s in SOURCES.items() if source_states.get(key, True)]
 
 
-__all__ = ["SourcePlugin", "SOURCES", "get_enabled_sources"]
+def get_source(key: str) -> SourcePlugin | None:
+    """Return the plugin registered under `key`, or None when it is unknown."""
+    return SOURCES.get(key)
+
+
+__all__ = ["SourcePlugin", "SOURCES", "get_enabled_sources", "get_source"]

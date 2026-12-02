@@ -5,15 +5,62 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import schedule
 
 from Backend.config import load_config, save_to_history
-from Backend.github_fetcher import fetch_repo_data
-from Backend.hf_fetcher import fetch_hf_data
-from Backend.reddit_fetcher import fetch_reddit_data
-from Backend.devto_fetcher import fetch_devto_data
-from Backend.gh_trending_fetcher import fetch_gh_trending
+from Backend.sources import get_enabled_sources
 from Backend.digest_generator import generate_digest
 from Backend.emailer import send_digest
 
 logger = logging.getLogger(__name__)
+
+
+def orchestrate_fetch(source_states: dict) -> tuple[dict[str, str], dict[str, str]]:
+    """Fetch every enabled source in parallel.
+
+    Returns (fetch_results, source_status):
+      - fetch_results maps a source key to its formatted raw section
+      - source_status maps a source key to "ok" or "error: <reason>"
+
+    A failing source never stops the other sources.
+    """
+    plugins = get_enabled_sources(source_states)
+    fetch_results: dict[str, str] = {}
+    source_status: dict[str, str] = {}
+
+    with ThreadPoolExecutor(max_workers=max(1, len(plugins))) as executor:
+        futures = {executor.submit(plugin.fetch): plugin for plugin in plugins}
+
+        for future in as_completed(futures):
+            plugin = futures[future]
+            key = plugin.key
+
+            try:
+                data = future.result()
+            except Exception as e:
+                logger.error("Failed to fetch %s: %s", key, e)
+                fetch_results[key] = ""
+                source_status[key] = f"error: {e}"
+                continue
+
+            try:
+                fetch_results[key] = plugin.format_raw(data)
+                source_status[key] = "ok"
+            except Exception as e:
+                logger.error("Failed to format %s: %s", key, e)
+                fetch_results[key] = ""
+                source_status[key] = f"error: {e}"
+
+    # Keep the configured source order so the prompt stays deterministic.
+    ordered_results = {p.key: fetch_results.get(p.key, "") for p in plugins}
+    ordered_status = {p.key: source_status.get(p.key, "error: unknown") for p in plugins}
+    return ordered_results, ordered_status
+
+
+def build_raw_text(fetch_results: dict[str, str]) -> str:
+    """Concatenate the formatted source sections into the raw prompt payload."""
+    return "\n".join(
+        section.strip("\n")
+        for section in fetch_results.values()
+        if section and section.strip()
+    )
 
 
 def run_digest() -> dict[str, bool] | None:
@@ -33,37 +80,10 @@ def run_digest() -> dict[str, bool] | None:
         "hf": True, "reddit": True, "devto": True, "trending": True,
     })
 
-    # Fetch all sources in parallel
-    fetch_results: dict[str, object] = {}
+    fetch_results, source_status = orchestrate_fetch(source_states)
+    logger.info("Source status: %s", source_status)
 
-    with ThreadPoolExecutor(max_workers=5) as executor:
-        futures = {
-            executor.submit(fetch_repo_data): "github",
-        }
-        if source_states.get("hf", True):
-            futures[executor.submit(fetch_hf_data)] = "hf"
-        if source_states.get("reddit", True):
-            futures[executor.submit(fetch_reddit_data)] = "reddit"
-        if source_states.get("devto", True):
-            futures[executor.submit(fetch_devto_data)] = "devto"
-        if source_states.get("trending", True):
-            futures[executor.submit(fetch_gh_trending)] = "trending"
-
-        for future in as_completed(futures):
-            key = futures[future]
-            try:
-                fetch_results[key] = future.result()
-            except Exception as e:
-                logger.error("Failed to fetch %s: %s", key, e)
-                fetch_results[key] = None
-
-    digest = generate_digest(
-        digest_data=fetch_results.get("github"),
-        hf_data=fetch_results.get("hf"),
-        reddit_data=fetch_results.get("reddit"),
-        devto_data=fetch_results.get("devto"),
-        gh_trending=fetch_results.get("trending"),
-    )
+    digest = generate_digest(raw=build_raw_text(fetch_results))
 
     results = send_digest(email, digest)
     logger.info("Digest sent. Results: %s", results)

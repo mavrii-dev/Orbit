@@ -2,6 +2,7 @@
 
 import pytest
 import schedule as schedule_module
+from unittest.mock import MagicMock
 
 import Backend.scheduler as sched
 
@@ -58,6 +59,80 @@ class TestStartScheduler:
         assert job.unit == "days"
 
 
+class TestOrchestrateFetch:
+    def _fake_plugin(self, key, data=None, formatted=None, error=None):
+        plugin = MagicMock()
+        plugin.key = key
+        plugin.fetch = MagicMock(side_effect=error) if error else MagicMock(return_value=data)
+        plugin.format_raw = MagicMock(return_value=formatted if formatted is not None else "")
+        return plugin
+
+    def test_enabled_sources_are_fetched_and_formatted(self, monkeypatch):
+        import Backend.sources as sources
+
+        plugin_a = self._fake_plugin("alpha", data=["a"], formatted="SECTION A")
+        plugin_b = self._fake_plugin("beta", data=["b"], formatted="SECTION B")
+        monkeypatch.setattr(sources, "SOURCES", {"alpha": plugin_a, "beta": plugin_b})
+
+        fetch_results, source_status = sched.orchestrate_fetch({"alpha": True, "beta": True})
+
+        assert fetch_results == {"alpha": "SECTION A", "beta": "SECTION B"}
+        assert source_status == {"alpha": "ok", "beta": "ok"}
+        plugin_a.fetch.assert_called_once()
+        plugin_b.fetch.assert_called_once()
+        plugin_a.format_raw.assert_called_once_with(["a"])
+
+    def test_disabled_sources_are_skipped(self, monkeypatch):
+        import Backend.sources as sources
+
+        plugin_a = self._fake_plugin("alpha", data=["a"], formatted="SECTION A")
+        plugin_b = self._fake_plugin("beta", data=["b"], formatted="SECTION B")
+        monkeypatch.setattr(sources, "SOURCES", {"alpha": plugin_a, "beta": plugin_b})
+
+        fetch_results, source_status = sched.orchestrate_fetch({"alpha": True, "beta": False})
+
+        assert fetch_results == {"alpha": "SECTION A"}
+        assert source_status == {"alpha": "ok"}
+        plugin_b.fetch.assert_not_called()
+
+    def test_failing_source_does_not_stop_the_others(self, monkeypatch):
+        import Backend.sources as sources
+
+        plugin_ok = self._fake_plugin("alpha", data=["a"], formatted="SECTION A")
+        plugin_bad = self._fake_plugin("beta", error=RuntimeError("boom"))
+        monkeypatch.setattr(sources, "SOURCES", {"alpha": plugin_ok, "beta": plugin_bad})
+
+        fetch_results, source_status = sched.orchestrate_fetch({"alpha": True, "beta": True})
+
+        assert fetch_results["alpha"] == "SECTION A"
+        assert fetch_results["beta"] == ""
+        assert source_status["alpha"] == "ok"
+        assert source_status["beta"].startswith("error: ")
+
+    def test_results_follow_the_source_order(self, monkeypatch):
+        import Backend.sources as sources
+
+        monkeypatch.setattr(sources, "SOURCES", {
+            "alpha": self._fake_plugin("alpha", data=[], formatted="SECTION A"),
+            "beta": self._fake_plugin("beta", data=[], formatted="SECTION B"),
+        })
+
+        fetch_results, _ = sched.orchestrate_fetch({"alpha": True, "beta": True})
+
+        assert list(fetch_results.keys()) == ["alpha", "beta"]
+
+
+class TestBuildRawText:
+    def test_sections_are_joined(self):
+        assert sched.build_raw_text({"a": "SECTION A", "b": "SECTION B"}) == "SECTION A\nSECTION B"
+
+    def test_empty_sections_are_dropped(self):
+        assert sched.build_raw_text({"a": "SECTION A", "b": "", "c": "   "}) == "SECTION A"
+
+    def test_no_sections_gives_empty_text(self):
+        assert sched.build_raw_text({}) == ""
+
+
 class TestRunDigest:
     def _patch_dependencies(self, monkeypatch, send_results):
         saved = []
@@ -65,8 +140,12 @@ class TestRunDigest:
             "email": "me@example.com",
             "source_states": {"hf": False, "reddit": False, "devto": False, "trending": False},
         })
-        monkeypatch.setattr(sched, "fetch_repo_data", lambda: [])
-        monkeypatch.setattr(sched, "generate_digest", lambda **kwargs: "DIGEST TEXT")
+        monkeypatch.setattr(
+            sched,
+            "orchestrate_fetch",
+            lambda states: ({"github": "GITHUB SECTION"}, {"github": "ok"}),
+        )
+        monkeypatch.setattr(sched, "generate_digest", lambda raw=None: "DIGEST TEXT")
         monkeypatch.setattr(sched, "send_digest", lambda email, digest: send_results)
         monkeypatch.setattr(sched, "save_to_history", lambda digest: saved.append(digest))
         return saved

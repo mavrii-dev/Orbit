@@ -367,49 +367,12 @@ class DigestThread(QThread):
         self.source_states = source_states
 
     def run(self):
-        from concurrent.futures import ThreadPoolExecutor, as_completed
-
-        from Backend.github_fetcher import fetch_repo_data
-        from Backend.hf_fetcher import fetch_hf_data
-        from Backend.reddit_fetcher import fetch_reddit_data
-        from Backend.devto_fetcher import fetch_devto_data
-        from Backend.gh_trending_fetcher import fetch_gh_trending
         from Backend.digest_generator import generate_digest
-
-        source_status: dict[str, str] = {}
-        fetch_results: dict[str, object] = {}
-
-        with ThreadPoolExecutor(max_workers=5) as executor:
-            futures = {
-                executor.submit(fetch_repo_data): "github",
-            }
-            if self.source_states.get("hf", True):
-                futures[executor.submit(fetch_hf_data)] = "hf"
-            if self.source_states.get("reddit", True):
-                futures[executor.submit(fetch_reddit_data)] = "reddit"
-            if self.source_states.get("devto", True):
-                futures[executor.submit(fetch_devto_data)] = "devto"
-            if self.source_states.get("trending", True):
-                futures[executor.submit(fetch_gh_trending)] = "trending"
-
-            for future in as_completed(futures):
-                key = futures[future]
-                try:
-                    fetch_results[key] = future.result()
-                    source_status[key] = "ok"
-                except Exception as e:
-                    logger.error("Failed to fetch %s: %s", key, e)
-                    fetch_results[key] = None
-                    source_status[key] = f"error: {e}"
+        from Backend.scheduler import build_raw_text, orchestrate_fetch
 
         try:
-            digest = generate_digest(
-                digest_data=fetch_results.get("github"),
-                hf_data=fetch_results.get("hf"),
-                reddit_data=fetch_results.get("reddit"),
-                devto_data=fetch_results.get("devto"),
-                gh_trending=fetch_results.get("trending"),
-            )
+            fetch_results, source_status = orchestrate_fetch(self.source_states)
+            digest = generate_digest(raw=build_raw_text(fetch_results))
             self.done.emit(digest, source_status)
         except Exception as e:
             self.error.emit(str(e))

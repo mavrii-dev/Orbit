@@ -5,6 +5,8 @@ from functools import lru_cache
 from dotenv import load_dotenv
 from tenacity import retry, stop_after_attempt, wait_exponential
 
+from Backend.sources import get_source
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
@@ -76,62 +78,68 @@ def _short_error(error: Exception, limit: int = 200) -> str:
     return message[:limit]
 
 
-def generate_digest(
+def format_source_data(
     digest_data: list[dict] | None = None,
     hf_data: dict[str, list[dict]] | None = None,
     reddit_data: list[dict] | None = None,
     devto_data: list[dict] | None = None,
     gh_trending: list[dict] | None = None,
 ) -> str:
-    """Generate an AI-summarized digest from aggregated source data."""
-    if not any([digest_data, hf_data, reddit_data, devto_data, gh_trending]):
+    """Format per-source data into the raw prompt payload.
+
+    Backwards compatible helper for callers that still hold the data of each
+    source separately. The formatting itself lives in the source plugins, so
+    there is exactly one implementation per source.
+    """
+    sources = (
+        ("github", digest_data),
+        ("hf", hf_data),
+        ("reddit", reddit_data),
+        ("devto", devto_data),
+        ("trending", gh_trending),
+    )
+
+    sections: list[str] = []
+    for key, data in sources:
+        if not data:
+            continue
+        plugin = get_source(key)
+        if plugin is None:
+            continue
+        text = plugin.format_raw(data)
+        if text:
+            sections.append(text)
+
+    return "\n".join(sections)
+
+
+def generate_digest(
+    raw: str | None = None,
+    *,
+    digest_data: list[dict] | None = None,
+    hf_data: dict[str, list[dict]] | None = None,
+    reddit_data: list[dict] | None = None,
+    devto_data: list[dict] | None = None,
+    gh_trending: list[dict] | None = None,
+) -> str:
+    """Generate an AI-summarized digest from aggregated source data.
+
+    `raw` is the concatenated output of `SourcePlugin.format_raw` for every
+    enabled source and is the preferred input. The per-source keyword
+    arguments are kept for backwards compatibility and are formatted through
+    the matching source plugins.
+    """
+    if raw is None:
+        raw = format_source_data(
+            digest_data=digest_data,
+            hf_data=hf_data,
+            reddit_data=reddit_data,
+            devto_data=devto_data,
+            gh_trending=gh_trending,
+        )
+
+    if not raw.strip():
         return "No activity found in the last 24 hours."
-
-    raw = ""
-
-    # GitHub repos
-    if digest_data:
-        raw += "=== GITHUB REPO ACTIVITY ===\n"
-        for repo in digest_data:
-            raw += f"\nRepo: {repo['repo']} ({repo['url']})\n"
-            raw += f"  Commits ({len(repo['commits'])}):\n"
-            for c in repo['commits']:
-                raw += f"    - [{c['sha']}] {c['message']} by {c['author']} at {c['date']}\n"
-            raw += f"  Open Issues ({len(repo['issues'])}):\n"
-            for i in repo['issues']:
-                raw += f"    - {i['title']} | {i['url']}\n"
-            raw += f"  Pull Requests ({len(repo['pulls'])}):\n"
-            for p in repo['pulls']:
-                raw += f"    - {p['title']} | {p['url']}\n"
-
-    # HuggingFace
-    if hf_data:
-        raw += "\n=== HUGGINGFACE TRENDING ===\n"
-        raw += "Papers:\n"
-        for p in hf_data.get("papers", []):
-            raw += f"  - {p['title']} | {p['url']}\n"
-        raw += "Trending Models:\n"
-        for m in hf_data.get("models", []):
-            raw += f"  - {m['id']} | ⬇ {m['downloads']} | ♥ {m['likes']} | {m['url']}\n"
-
-    # Reddit
-    if reddit_data:
-        raw += "\n=== REDDIT HOT POSTS ===\n"
-        for p in reddit_data:
-            raw += f"  - [r/{p['subreddit']}] {p['title']} | ⬆ {p['upvotes']} | {p['url']}\n"
-
-    # Dev.to
-    if devto_data:
-        raw += "\n=== DEV.TO ARTICLES ===\n"
-        for a in devto_data:
-            raw += f"  - [{a['tag']}] {a['title']} by {a['author']} | ♥ {a['reactions']} | {a['url']}\n"
-
-    # GitHub Trending
-    if gh_trending:
-        raw += "\n=== GITHUB TRENDING ===\n"
-        for r in gh_trending:
-            lang_label = f" [{r['language']}]" if 'language' in r else ""
-            raw += f"  - {r['name']} ⭐ {r['stars']}{lang_label} — {r['description']} | {r['url']}\n"
 
     prompt = f"""
 You are a developer assistant called {ASSISTANT_NAME}. Below is aggregated data from multiple sources.
