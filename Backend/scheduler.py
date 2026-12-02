@@ -71,14 +71,23 @@ def run_digest() -> dict[str, bool] | None:
 
 
 def start_scheduler() -> None:
-    """Start the scheduler loop (runs in a background thread)."""
-    config = load_config()
-    schedule_time = config.get("schedule_time", "08:00")
+    """Start the scheduler loop (runs in a background thread).
 
-    schedule.every().day.at(schedule_time).do(run_digest)
-    logger.info("Scheduler started — digest will run at %s daily", schedule_time)
+    The schedule time is re-read from the config on every iteration so that a
+    change made in Settings takes effect without restarting the app.
+    """
+    active_time: str | None = None
 
     while True:
+        config = load_config()
+        schedule_time = config.get("schedule_time", "08:00")
+
+        if schedule_time != active_time:
+            schedule.clear()
+            schedule.every().day.at(schedule_time).do(run_digest)
+            active_time = schedule_time
+            logger.info("Scheduler set — digest will run at %s daily", schedule_time)
+
         schedule.run_pending()
         time.sleep(60)
 
