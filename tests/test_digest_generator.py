@@ -33,4 +33,25 @@ class TestGenerateDigest:
             mock_llm.side_effect = Exception("API down")
             result = generate_digest(digest_data=sample_github_repo_data)
             assert "Digest generation failed" in result
-            assert "test/repo" in result  # Raw data still included
+            assert "API down" in result
+            assert "Raw data has been logged." in result
+            # The raw source data must not leak into the digest.
+            assert "test/repo" not in result
+            assert "Fix bug" not in result
+            assert "GITHUB REPO ACTIVITY" not in result
+
+
+class TestCallLlm:
+    def test_retry_is_configured(self):
+        """Transient provider failures must be retried."""
+        from Backend.digest_generator import _call_llm
+
+        assert hasattr(_call_llm, "retry")
+        assert _call_llm.retry.stop.max_attempt_number == 3
+
+    def test_short_error_is_single_line(self):
+        from Backend.digest_generator import _short_error
+
+        assert _short_error(Exception("boom")) == "boom"
+        assert _short_error(Exception("a\nb")) == "a b"
+        assert _short_error(Exception("")) == "Exception"

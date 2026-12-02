@@ -3,6 +3,7 @@ import os
 from functools import lru_cache
 
 from dotenv import load_dotenv
+from tenacity import retry, stop_after_attempt, wait_exponential
 
 load_dotenv()
 
@@ -32,6 +33,7 @@ def _get_llm_client():
     return {"client": litellm, "provider": provider, "model": model}
 
 
+@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
 def _call_llm(prompt: str, temperature: float = 0.5) -> str:
     """Call the configured LLM provider and return the response text."""
     llm = _get_llm_client()
@@ -54,6 +56,24 @@ def _call_llm(prompt: str, temperature: float = 0.5) -> str:
         temperature=temperature,
     )
     return response.choices[0].message.content
+
+
+def _short_error(error: Exception, limit: int = 200) -> str:
+    """Summarise an error as a single short line.
+
+    Tenacity wraps the original failure in a RetryError, so the underlying
+    cause is preferred when it is available.
+    """
+    last_attempt = getattr(error, "last_attempt", None)
+    if last_attempt is not None:
+        cause = last_attempt.exception()
+        if cause is not None:
+            error = cause
+
+    message = " ".join(str(error).split())
+    if not message:
+        message = error.__class__.__name__
+    return message[:limit]
 
 
 def generate_digest(
@@ -129,7 +149,11 @@ Write the digest now along with the links:
         return _call_llm(prompt)
     except Exception as e:
         logger.error("LLM generation failed: %s", e)
-        return f"Digest generation failed: {e}\n\nRaw data:\n{raw}"
+        logger.debug("Raw data of the failed digest generation:\n%s", raw)
+        return (
+            f"Digest generation failed: {_short_error(e)}. "
+            "Raw data has been logged."
+        )
 
 
 if __name__ == "__main__":
