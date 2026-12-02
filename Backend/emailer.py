@@ -13,9 +13,6 @@ load_dotenv()
 
 logger = logging.getLogger(__name__)
 
-GMAIL_USER = os.getenv("GMAIL_USER")
-GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD")
-
 # Shared HTML template for email
 _EMAIL_TEMPLATE = """
 <html>
@@ -61,8 +58,15 @@ def _build_email_html(digest_text: str) -> str:
 # ── Email Channel ──────────────────────────────────────────
 
 def send_digest_email(to_email: str, digest_text: str) -> bool:
-    """Send digest via Gmail SMTP. Returns True on success."""
-    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+    """Send digest via Gmail SMTP. Returns True on success.
+
+    Credentials are read from the environment on every call so that a .env
+    written by the first-run wizard takes effect without an app restart.
+    """
+    gmail_user = os.getenv("GMAIL_USER")
+    gmail_app_password = os.getenv("GMAIL_APP_PASSWORD")
+
+    if not gmail_user or not gmail_app_password:
         logger.error("GMAIL_USER or GMAIL_APP_PASSWORD not set in .env")
         return False
 
@@ -70,7 +74,7 @@ def send_digest_email(to_email: str, digest_text: str) -> bool:
 
     msg = MIMEMultipart("alternative")
     msg["Subject"] = "Orbit Daily Digest"
-    msg["From"] = GMAIL_USER
+    msg["From"] = gmail_user
     msg["To"] = to_email
 
     # Plain text fallback
@@ -79,8 +83,8 @@ def send_digest_email(to_email: str, digest_text: str) -> bool:
 
     try:
         with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-            server.login(GMAIL_USER, GMAIL_APP_PASSWORD)
-            server.sendmail(GMAIL_USER, to_email, msg.as_string())
+            server.login(gmail_user, gmail_app_password)
+            server.sendmail(gmail_user, to_email, msg.as_string())
         logger.info("Digest email sent to %s", to_email)
         return True
     except Exception as e:
@@ -175,5 +179,5 @@ if __name__ == "__main__":
 - 0 Issues
 - 0 Pull Requests
 """
-    results = send_digest(GMAIL_USER, test_digest)
+    results = send_digest(os.getenv("GMAIL_USER", ""), test_digest)
     print("Results:", results)

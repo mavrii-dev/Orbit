@@ -24,17 +24,17 @@ class TestMarkdownToHtml:
 
 
 class TestSendDigestEmail:
-    def test_missing_credentials_returns_false(self):
-        with patch("Backend.emailer.GMAIL_USER", ""), \
-             patch("Backend.emailer.GMAIL_APP_PASSWORD", ""):
-            result = send_digest_email("test@test.com", "Hello")
-            assert result is False
+    def test_missing_credentials_returns_false(self, monkeypatch):
+        monkeypatch.delenv("GMAIL_USER", raising=False)
+        monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+        result = send_digest_email("test@test.com", "Hello")
+        assert result is False
 
-    def test_send_success(self):
-        with patch("Backend.emailer.GMAIL_USER", "test@gmail.com"), \
-             patch("Backend.emailer.GMAIL_APP_PASSWORD", "password"), \
-             patch("Backend.emailer.smtplib.SMTP_SSL") as mock_smtp:
+    def test_send_success(self, monkeypatch):
+        monkeypatch.setenv("GMAIL_USER", "test@gmail.com")
+        monkeypatch.setenv("GMAIL_APP_PASSWORD", "password")
 
+        with patch("Backend.emailer.smtplib.SMTP_SSL") as mock_smtp:
             mock_server = MagicMock()
             mock_smtp.return_value.__enter__ = MagicMock(return_value=mock_server)
             mock_smtp.return_value.__exit__ = MagicMock(return_value=False)
@@ -43,6 +43,25 @@ class TestSendDigestEmail:
             assert result is True
             mock_server.login.assert_called_once()
             mock_server.sendmail.assert_called_once()
+
+    def test_credentials_are_read_at_call_time(self, monkeypatch):
+        """Credentials set after import (e.g. by the wizard) must be picked up."""
+        monkeypatch.delenv("GMAIL_USER", raising=False)
+        monkeypatch.delenv("GMAIL_APP_PASSWORD", raising=False)
+
+        with patch("Backend.emailer.smtplib.SMTP_SSL") as mock_smtp:
+            mock_server = MagicMock()
+            mock_smtp.return_value.__enter__ = MagicMock(return_value=mock_server)
+            mock_smtp.return_value.__exit__ = MagicMock(return_value=False)
+
+            assert send_digest_email("test@test.com", "Hello") is False
+
+            # The wizard writes .env after this module was imported.
+            monkeypatch.setenv("GMAIL_USER", "later@gmail.com")
+            monkeypatch.setenv("GMAIL_APP_PASSWORD", "later-password")
+
+            assert send_digest_email("test@test.com", "Hello") is True
+            mock_server.login.assert_called_once_with("later@gmail.com", "later-password")
 
 
 class TestSendDigest:
