@@ -2,6 +2,7 @@ import logging
 
 import requests
 from bs4 import BeautifulSoup
+from bs4.element import Tag
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from Backend.config import load_config
@@ -9,6 +10,27 @@ from Backend.config import load_config
 logger = logging.getLogger(__name__)
 
 GH_TRENDING_BASE_URL = "https://github.com/trending"
+
+# Shown instead of a star count when the markup does not expose one.
+UNKNOWN_STARS = "—"
+
+
+def _extract_stars(article: Tag) -> str:
+    """Extract the total star count of a trending repository.
+
+    GitHub renders the count inside the link to the stargazers page, next to
+    a star icon. The surrounding markup changes regularly, so more than one
+    strategy is tried before giving up.
+    """
+    candidates = article.select("a[href$='/stargazers']")
+    candidates += article.select("a:has(svg[aria-label='star'])")
+
+    for link in candidates:
+        text = link.get_text(strip=True)
+        if text and text[0].isdigit():
+            return text
+
+    return UNKNOWN_STARS
 
 
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
@@ -25,14 +47,13 @@ def _fetch_language_trending(language: str, since: str = "daily") -> list[dict]:
     for article in articles:
         name_tag = article.select_one("h2 a")
         desc_tag = article.select_one("p")
-        stars_tag = article.select_one("a[href$='/stargazers']")
         if name_tag:
             full_name = name_tag.get("href", "").strip("/")
             repos.append({
                 "name": full_name,
                 "url": f"https://github.com/{full_name}",
                 "description": desc_tag.text.strip() if desc_tag else "No description",
-                "stars": stars_tag.text.strip() if stars_tag else "?",
+                "stars": _extract_stars(article),
                 "language": language,
             })
 
