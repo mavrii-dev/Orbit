@@ -51,6 +51,21 @@ def _check_rate_limit(g: Github) -> None:
         logger.debug("Could not check rate limit: %s", e)
 
 
+def _is_pull_request(issue: object) -> bool:
+    """Return True when an entry from the issues API is actually a pull request.
+
+    GitHub returns pull requests through the issues endpoint as well.
+    PyGithub exposes ``issue.pull_request`` as None for a genuine issue and
+    as an IssuePullRequest object for a pull request.
+    """
+    try:
+        return getattr(issue, "pull_request", None) is not None
+    except Exception as e:
+        # A failed lookup must not drop the whole issue list.
+        logger.debug("Could not determine pull request status: %s", e)
+        return False
+
+
 @retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
 def fetch_repo_data() -> list[dict]:
     """Fetch commits, issues, and PRs for all monitored repos (last 24h)."""
@@ -89,6 +104,7 @@ def fetch_repo_data() -> list[dict]:
                     "created_at": i.created_at.strftime("%Y-%m-%d %H:%M"),
                 }
                 for i in repo.get_issues(state="open", since=since)
+                if not _is_pull_request(i)
             ]
 
             pulls = [
