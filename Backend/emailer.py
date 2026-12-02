@@ -118,6 +118,34 @@ def send_digest_slack(digest_text: str) -> bool:
 
 # ── Discord Channel ────────────────────────────────────────
 
+DISCORD_EMBED_LIMIT = 4096
+
+
+def _split_for_discord(text: str, limit: int = DISCORD_EMBED_LIMIT) -> list[str]:
+    """Split text into chunks that fit into a Discord embed description.
+
+    Splits on a newline boundary when one is available so lines are not cut
+    in half.
+    """
+    if len(text) <= limit:
+        return [text]
+
+    chunks: list[str] = []
+    remaining = text
+
+    while len(remaining) > limit:
+        cut = remaining.rfind("\n", 0, limit + 1)
+        if cut <= 0:
+            cut = limit
+        chunks.append(remaining[:cut])
+        remaining = remaining[cut:].lstrip("\n")
+
+    if remaining:
+        chunks.append(remaining)
+
+    return chunks
+
+
 def send_digest_discord(digest_text: str) -> bool:
     """Send digest to Discord via webhook. Returns True on success."""
     import requests as req
@@ -128,18 +156,24 @@ def send_digest_discord(digest_text: str) -> bool:
         logger.warning("Discord webhook URL not configured")
         return False
 
+    chunks = _split_for_discord(digest_text)
+
     try:
-        payload = {
-            "username": "Orbit",
-            "embeds": [{
-                "title": "Daily Digest",
-                "description": digest_text[:4096],  # Discord embed limit
-                "color": 0xC9A84C,
-            }],
-        }
-        res = req.post(webhook_url, json=payload, timeout=10)
-        res.raise_for_status()
-        logger.info("Digest sent to Discord")
+        for index, chunk in enumerate(chunks):
+            title = "Daily Digest"
+            if len(chunks) > 1:
+                title = f"Daily Digest ({index + 1}/{len(chunks)})"
+            payload = {
+                "username": "Orbit",
+                "embeds": [{
+                    "title": title,
+                    "description": chunk,  # Discord embed limit
+                    "color": 0xC9A84C,
+                }],
+            }
+            res = req.post(webhook_url, json=payload, timeout=10)
+            res.raise_for_status()
+        logger.info("Digest sent to Discord (%d chunk(s))", len(chunks))
         return True
     except Exception as e:
         logger.error("Failed to send to Discord: %s", e)

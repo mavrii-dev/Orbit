@@ -1,9 +1,17 @@
 """Tests for emailer module."""
 
 import pytest
+import requests
 from unittest.mock import patch, MagicMock
 
-from Backend.emailer import send_digest, send_digest_email, _markdown_to_html
+from Backend.emailer import (
+    DISCORD_EMBED_LIMIT,
+    _markdown_to_html,
+    _split_for_discord,
+    send_digest,
+    send_digest_discord,
+    send_digest_email,
+)
 
 
 class TestMarkdownToHtml:
@@ -62,6 +70,71 @@ class TestSendDigestEmail:
 
             assert send_digest_email("test@test.com", "Hello") is True
             mock_server.login.assert_called_once_with("later@gmail.com", "later-password")
+
+
+class TestSplitForDiscord:
+    def test_short_text_is_one_chunk(self):
+        assert _split_for_discord("hello") == ["hello"]
+
+    def test_long_text_is_split_on_newline_boundary(self):
+        text = "\n".join(f"line {i}" for i in range(1000))
+        chunks = _split_for_discord(text)
+        assert len(chunks) > 1
+        assert all(len(c) <= DISCORD_EMBED_LIMIT for c in chunks)
+        assert "\n".join(chunks) == text
+
+    def test_text_without_newlines_is_split(self):
+        text = "x" * (DISCORD_EMBED_LIMIT * 2 + 10)
+        chunks = _split_for_discord(text)
+        assert len(chunks) == 3
+        assert all(len(c) <= DISCORD_EMBED_LIMIT for c in chunks)
+        assert "".join(chunks) == text
+
+
+class TestSendDigestDiscord:
+    def _enable_discord(self, tmp_config_dir):
+        import Backend.config as cfg
+        cfg_data = cfg.load_config()
+        cfg_data["discord_webhook_url"] = "https://discord.com/api/webhooks/test"
+        cfg.save_config(cfg_data)
+
+    def _capture_posts(self, monkeypatch):
+        posts = []
+
+        def fake_post(url, json=None, timeout=None):
+            posts.append(json)
+            response = MagicMock()
+            response.raise_for_status = MagicMock()
+            return response
+
+        monkeypatch.setattr(requests, "post", fake_post)
+        return posts
+
+    def test_short_digest_is_one_post(self, tmp_config_dir, monkeypatch):
+        self._enable_discord(tmp_config_dir)
+        posts = self._capture_posts(monkeypatch)
+
+        assert send_digest_discord("short digest") is True
+        assert len(posts) == 1
+        assert posts[0]["embeds"][0]["description"] == "short digest"
+
+    def test_long_digest_is_sent_in_multiple_posts(self, tmp_config_dir, monkeypatch):
+        self._enable_discord(tmp_config_dir)
+        posts = self._capture_posts(monkeypatch)
+
+        long_text = "\n".join(f"line {i}" for i in range(2000))
+
+        assert send_digest_discord(long_text) is True
+        assert len(posts) > 1
+        for payload in posts:
+            description = payload["embeds"][0]["description"]
+            assert len(description) <= DISCORD_EMBED_LIMIT
+        # Nothing is dropped.
+        joined = "\n".join(p["embeds"][0]["description"] for p in posts)
+        assert joined == long_text
+
+    def test_missing_webhook_returns_false(self, tmp_config_dir):
+        assert send_digest_discord("digest") is False
 
 
 class TestSendDigest:
