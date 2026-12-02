@@ -56,3 +56,45 @@ class TestStartScheduler:
         job = schedule_module.jobs[0]
         assert job.at_time.strftime("%H:%M") == "07:30"
         assert job.unit == "days"
+
+
+class TestRunDigest:
+    def _patch_dependencies(self, monkeypatch, send_results):
+        saved = []
+        monkeypatch.setattr(sched, "load_config", lambda: {
+            "email": "me@example.com",
+            "source_states": {"hf": False, "reddit": False, "devto": False, "trending": False},
+        })
+        monkeypatch.setattr(sched, "fetch_repo_data", lambda: [])
+        monkeypatch.setattr(sched, "generate_digest", lambda **kwargs: "DIGEST TEXT")
+        monkeypatch.setattr(sched, "send_digest", lambda email, digest: send_results)
+        monkeypatch.setattr(sched, "save_to_history", lambda digest: saved.append(digest))
+        return saved
+
+    def test_successful_send_is_saved_to_history(self, monkeypatch):
+        saved = self._patch_dependencies(monkeypatch, {"email": True})
+
+        results = sched.run_digest()
+
+        assert results == {"email": True}
+        assert saved == ["DIGEST TEXT"]
+
+    def test_saved_once_when_multiple_channels_succeed(self, monkeypatch):
+        saved = self._patch_dependencies(monkeypatch, {"email": True, "slack": True})
+
+        sched.run_digest()
+
+        assert saved == ["DIGEST TEXT"]
+
+    def test_failed_send_is_not_saved_to_history(self, monkeypatch):
+        saved = self._patch_dependencies(monkeypatch, {"email": False})
+
+        results = sched.run_digest()
+
+        assert results == {"email": False}
+        assert saved == []
+
+    def test_no_email_returns_none(self, monkeypatch):
+        monkeypatch.setattr(sched, "load_config", lambda: {"email": ""})
+
+        assert sched.run_digest() is None

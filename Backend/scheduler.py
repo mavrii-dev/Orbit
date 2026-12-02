@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import schedule
 
-from Backend.config import load_config
+from Backend.config import load_config, save_to_history
 from Backend.github_fetcher import fetch_repo_data
 from Backend.hf_fetcher import fetch_hf_data
 from Backend.reddit_fetcher import fetch_reddit_data
@@ -67,6 +67,10 @@ def run_digest() -> dict[str, bool] | None:
 
     results = send_digest(email, digest)
     logger.info("Digest sent. Results: %s", results)
+
+    if any(results.values()):
+        save_to_history(digest)
+
     return results
 
 
