@@ -49,12 +49,14 @@ def tmp_config_dir(tmp_path):
 def sample_hf_papers():
     return [
         {
-            "paper": {"id": "2301.00001", "title": "Test Paper 1"},
-            "numComments": 5,
+            "paper": {"id": "2301.00001", "title": "Test Paper 1", "upvotes": 5},
+            "numComments": 1,
+            "upvotes": 5,
         },
         {
-            "paper": {"id": "2301.00002", "title": "Test Paper 2"},
-            "numComments": 3,
+            "paper": {"id": "2301.00002", "title": "Test Paper 2", "upvotes": 3},
+            "numComments": 2,
+            "upvotes": 3,
         },
     ]
 

@@ -21,7 +21,10 @@ def _fetch_papers() -> list[dict]:
         {
             "title": p.get("paper", {}).get("title", "Unknown"),
             "url": f"https://huggingface.co/papers/{p.get('paper', {}).get('id', '')}",
-            "upvotes": p.get("numComments", 0),
+            # The upvote count lives inside the "paper" object; some responses
+            # expose it at the top level. Prefer the top-level value and fall
+            # back to the nested one. "numComments" is a different metric.
+            "upvotes": p.get("upvotes", p.get("paper", {}).get("upvotes", 0)),
         }
         for p in papers
     ]

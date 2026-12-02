@@ -30,6 +30,50 @@ class TestFetchHFData:
         assert "2301.00001" in result["papers"][0]["url"]
 
     @responses.activate
+    def test_fetch_papers_reads_upvotes(self, sample_hf_papers):
+        """Upvotes must come from the upvote field, not from numComments."""
+        responses.add(
+            responses.GET,
+            HF_PAPERS_API,
+            json=sample_hf_papers,
+            status=200,
+        )
+        responses.add(
+            responses.GET,
+            HF_MODELS_API,
+            json=[],
+            status=200,
+        )
+
+        result = fetch_hf_data()
+        assert result["papers"][0]["upvotes"] == 5
+        assert result["papers"][1]["upvotes"] == 3
+        # numComments is a different metric and must not leak into upvotes.
+        assert result["papers"][0]["upvotes"] != 1
+
+    @responses.activate
+    def test_fetch_papers_reads_nested_upvotes(self):
+        """The live API nests the upvote count inside the paper object."""
+        payload = [
+            {"paper": {"id": "2612.01883", "title": "Paper", "upvotes": 57}, "numComments": 1},
+        ]
+        responses.add(
+            responses.GET,
+            HF_PAPERS_API,
+            json=payload,
+            status=200,
+        )
+        responses.add(
+            responses.GET,
+            HF_MODELS_API,
+            json=[],
+            status=200,
+        )
+
+        result = fetch_hf_data()
+        assert result["papers"][0]["upvotes"] == 57
+
+    @responses.activate
     def test_fetch_models_success(self, sample_hf_models):
         responses.add(
             responses.GET,
@@ -69,7 +113,10 @@ class TestFetchHFData:
 
     @responses.activate
     def test_fetch_limits_to_5(self):
-        many_papers = [{"paper": {"id": f"p{i}", "title": f"Paper {i}"}, "numComments": i} for i in range(10)]
+        many_papers = [
+            {"paper": {"id": f"p{i}", "title": f"Paper {i}", "upvotes": i}, "numComments": 0}
+            for i in range(10)
+        ]
         responses.add(
             responses.GET,
             HF_PAPERS_API,
