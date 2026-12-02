@@ -2,6 +2,7 @@ import logging
 import os
 import sys
 import threading
+from logging.handlers import RotatingFileHandler
 
 from dotenv import load_dotenv
 
@@ -10,6 +11,33 @@ from Backend.config import get_required_env_keys
 load_dotenv()
 
 logger = logging.getLogger("orbit")
+
+LOG_DIR = os.path.join(os.path.expanduser("~"), ".orbit", "logs")
+LOG_FILE = os.path.join(LOG_DIR, "orbit.log")
+
+
+def _setup_file_logging() -> None:
+    """Log to a rotating file next to the console output.
+
+    The packaged app runs without a console (Orbit.spec sets console=False),
+    so the log file is the only place where problems can be inspected.
+    """
+    try:
+        os.makedirs(LOG_DIR, exist_ok=True)
+        handler = RotatingFileHandler(
+            LOG_FILE,
+            maxBytes=1024 * 1024,
+            backupCount=3,
+            encoding="utf-8",
+        )
+        handler.setFormatter(logging.Formatter(
+            "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            datefmt="%H:%M:%S",
+        ))
+        logging.getLogger().addHandler(handler)
+        logger.info("Logging to %s", LOG_FILE)
+    except OSError as e:
+        logger.warning("Could not open the log file %s: %s", LOG_FILE, e)
 
 
 def _check_env_keys() -> bool:
@@ -33,6 +61,7 @@ def main():
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
         datefmt="%H:%M:%S",
     )
+    _setup_file_logging()
     logger.info("Starting Orbit...")
 
     from PyQt6.QtWidgets import QApplication
