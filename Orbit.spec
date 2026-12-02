@@ -13,10 +13,10 @@ a = Analysis(
     ['main.py'],
     pathex=[ROOT],
     binaries=[],
-    datas=[
-        ('Frontend/Data', 'Frontend/Data'),
-        ('.env', '.'),
-    ],
+    # No bundled data: .env (secrets) and Frontend/Data (config.json,
+    # history.json) are created at runtime by the first-run wizard and
+    # Backend/config.py. Never add them here.
+    datas=[],
     hiddenimports=[
         'Backend',
         'Backend.config',
