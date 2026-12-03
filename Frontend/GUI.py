@@ -8,7 +8,7 @@ from PyQt6.QtCore import Qt, QThread, pyqtSignal
 from PyQt6.QtGui import QAction, QIcon
 from PyQt6.QtWidgets import (
     QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMessageBox,
+    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
     QPushButton, QSystemTrayIcon, QTextEdit, QTimeEdit, QVBoxLayout,
     QWidget, QStackedWidget,
 )
@@ -591,14 +591,6 @@ class MainWindow(QMainWindow):
                 painter.end()
                 self.tray_icon.setIcon(QIcon(px))
 
-        tray_menu = QApplication.instance().style().standardIcon(
-            QApplication.instance().style().StandardPixmap.SP_ComputerIcon
-        )
-
-        menu = self.tray_icon.contextMenu()
-        if menu is None:
-            menu = QApplication.instance().menuBar().addMenu("") if False else None
-        from PyQt6.QtWidgets import QMenu
         menu = QMenu()
 
         show_action = menu.addAction("Show Orbit")
