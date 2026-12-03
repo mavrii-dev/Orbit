@@ -1,5 +1,5 @@
-from Backend.sources.base import SourcePlugin
 from Backend.reddit_fetcher import fetch_reddit_data
+from Backend.sources.base import SourcePlugin
 
 
 class RedditSource(SourcePlugin):

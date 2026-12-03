@@ -1,11 +1,9 @@
 """Tests for HuggingFace fetcher."""
 
-import json
 
-import pytest
 import responses
 
-from Backend.hf_fetcher import HF_PAPERS_API, HF_MODELS_API, fetch_hf_data
+from Backend.hf_fetcher import HF_MODELS_API, HF_PAPERS_API, fetch_hf_data
 
 
 class TestFetchHFData:

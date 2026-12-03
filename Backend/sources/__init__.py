@@ -6,11 +6,11 @@ that inherits from SourcePlugin and register it in SOURCES.
 """
 
 from Backend.sources.base import SourcePlugin
+from Backend.sources.devto_source import DevToSource
+from Backend.sources.gh_trending_source import GHTrendingSource
 from Backend.sources.github_source import GitHubSource
 from Backend.sources.hf_source import HuggingFaceSource
 from Backend.sources.reddit_source import RedditSource
-from Backend.sources.devto_source import DevToSource
-from Backend.sources.gh_trending_source import GHTrendingSource
 
 # Registry of all built-in sources
 SOURCES: dict[str, SourcePlugin] = {

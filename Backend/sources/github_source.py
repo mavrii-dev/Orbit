@@ -1,5 +1,5 @@
-from Backend.sources.base import SourcePlugin
 from Backend.github_fetcher import fetch_repo_data
+from Backend.sources.base import SourcePlugin
 
 
 class GitHubSource(SourcePlugin):

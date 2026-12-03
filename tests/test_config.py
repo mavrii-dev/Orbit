@@ -2,9 +2,7 @@
 
 import json
 
-import pytest
-
-from Backend.config import load_config, save_config, load_history, save_to_history, ensure_config
+from Backend.config import load_config, load_history, save_config, save_to_history
 
 
 class TestConfig:

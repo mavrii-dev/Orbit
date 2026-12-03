@@ -1,8 +1,9 @@
 """Tests for the background scheduler."""
 
+from unittest.mock import MagicMock
+
 import pytest
 import schedule as schedule_module
-from unittest.mock import MagicMock
 
 import Backend.scheduler as sched
 

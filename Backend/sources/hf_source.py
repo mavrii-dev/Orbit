@@ -1,5 +1,5 @@
-from Backend.sources.base import SourcePlugin
 from Backend.hf_fetcher import fetch_hf_data
+from Backend.sources.base import SourcePlugin
 
 
 class HuggingFaceSource(SourcePlugin):

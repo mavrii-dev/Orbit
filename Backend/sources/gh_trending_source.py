@@ -1,5 +1,5 @@
-from Backend.sources.base import SourcePlugin
 from Backend.gh_trending_fetcher import fetch_gh_trending
+from Backend.sources.base import SourcePlugin
 
 
 class GHTrendingSource(SourcePlugin):

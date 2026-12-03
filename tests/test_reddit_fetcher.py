@@ -1,6 +1,5 @@
 """Tests for Reddit fetcher."""
 
-import pytest
 import responses
 
 from Backend.reddit_fetcher import fetch_reddit_data

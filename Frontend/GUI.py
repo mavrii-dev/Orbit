@@ -5,22 +5,38 @@ import sys
 
 import requests
 from PyQt6.QtCore import Qt, QThread, pyqtSignal
-from PyQt6.QtGui import QAction, QIcon
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDialog, QFrame, QHBoxLayout, QLabel,
-    QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QMessageBox,
-    QPushButton, QSystemTrayIcon, QTextEdit, QTimeEdit, QVBoxLayout,
-    QWidget, QStackedWidget,
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QDialog,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMenu,
+    QPushButton,
+    QStackedWidget,
+    QSystemTrayIcon,
+    QTextEdit,
+    QTimeEdit,
+    QVBoxLayout,
+    QWidget,
 )
 
-import sys
-from pathlib import Path
-
 # Path(__file__).resolve().parent.parent / 'Backend'
-
 from Backend.config import (
-    CONFIG_PATH, HISTORY_PATH, LLM_DEFAULT_MODELS, ensure_config,
-    get_llm_provider, load_config, load_history, save_config, save_to_history,
+    LLM_DEFAULT_MODELS,
+    ensure_config,
+    get_llm_provider,
+    load_config,
+    load_history,
+    save_config,
+    save_to_history,
 )
 
 logger = logging.getLogger(__name__)
@@ -582,7 +598,7 @@ class MainWindow(QMainWindow):
             pixmap = QIcon.fromTheme("applications-internet").pixmap(32, 32)
             if pixmap.isNull():
                 # Create a minimal colored icon
-                from PyQt6.QtGui import QPixmap, QColor, QPainter
+                from PyQt6.QtGui import QColor, QPainter, QPixmap
                 px = QPixmap(32, 32)
                 px.fill(QColor(0, 0, 0, 0))
                 painter = QPainter(px)
@@ -1074,7 +1090,7 @@ class MainWindow(QMainWindow):
                     html_parts.append(md(entry["digest"]))
                     html_parts.append("<hr>")
                 with open(path, "w") as f:
-                    f.write(f"<html><body style='font-family:sans-serif;max-width:700px;margin:auto;'>"
+                    f.write("<html><body style='font-family:sans-serif;max-width:700px;margin:auto;'>"
                             + "\n".join(html_parts) + "</body></html>")
             else:  # .md
                 with open(path, "w") as f:

@@ -1,8 +1,8 @@
 """Tests for emailer module."""
 
-import pytest
+from unittest.mock import MagicMock, patch
+
 import requests
-from unittest.mock import patch, MagicMock
 
 from Backend.emailer import (
     DISCORD_EMBED_LIMIT,
@@ -157,3 +157,4 @@ class TestSendDigest:
             result = send_digest("test@test.com", "Hello")
             assert result["email"] is True
             assert result["slack"] is True
+            mock_slack.assert_called_once()

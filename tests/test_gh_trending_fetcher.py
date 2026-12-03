@@ -1,6 +1,5 @@
 """Tests for the GitHub Trending scraper."""
 
-import pytest
 import responses
 
 from Backend.gh_trending_fetcher import (

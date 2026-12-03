@@ -3,8 +3,6 @@ import logging
 import requests
 from tenacity import retry, stop_after_attempt, wait_exponential
 
-from Backend.config import load_config
-
 logger = logging.getLogger(__name__)
 
 HF_PAPERS_API = "https://huggingface.co/api/daily_papers"

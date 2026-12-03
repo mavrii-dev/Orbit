@@ -1,6 +1,5 @@
 """Tests for Dev.to fetcher."""
 
-import pytest
 import responses
 
 from Backend.devto_fetcher import DEVTO_API, fetch_devto_data

@@ -1,5 +1,5 @@
-from Backend.sources.base import SourcePlugin
 from Backend.devto_fetcher import fetch_devto_data
+from Backend.sources.base import SourcePlugin
 
 
 class DevToSource(SourcePlugin):

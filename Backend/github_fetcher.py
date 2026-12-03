@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 
 from dotenv import load_dotenv
-from github import Github, Auth
+from github import Auth, Github
 from tenacity import retry, stop_after_attempt, wait_exponential
 
 from Backend.config import load_config

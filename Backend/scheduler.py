@@ -5,9 +5,9 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import schedule
 
 from Backend.config import load_config, save_to_history
-from Backend.sources import get_enabled_sources
 from Backend.digest_generator import generate_digest
 from Backend.emailer import send_digest
+from Backend.sources import get_enabled_sources
 
 logger = logging.getLogger(__name__)
 

@@ -1,3 +1,7 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
 [project]
 name = "orbit"
 version = "0.2.0"
@@ -24,4 +28,22 @@ dev = [
     "pytest-qt>=4.4.0",
     "responses>=0.25.0",
     "pyinstaller>=6.0.0",
+    "ruff>=0.6.0",
 ]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = [
+    "E501",  # long lines are reported by the formatter, not the linter
+    "E741",  # ambiguous variable names
+]
+
+[tool.ruff.lint.per-file-ignores]
+"__init__.py" = ["F401"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["Backend", "Frontend"]

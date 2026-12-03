@@ -1,7 +1,6 @@
 """Tests for digest generator."""
 
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from Backend.digest_generator import generate_digest
 
@@ -39,6 +38,7 @@ class TestGenerateDigest:
         with patch("Backend.digest_generator._call_llm") as mock_llm:
             mock_llm.return_value = "Mock digest"
             result = generate_digest(hf_data=hf)
+            assert result == "Mock digest"
             assert "Test Paper" in mock_llm.call_args[0][0]
 
     def test_llm_failure_returns_error_message(self, sample_github_repo_data):

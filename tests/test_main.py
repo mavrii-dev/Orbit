@@ -2,8 +2,6 @@
 
 import logging
 
-import pytest
-
 import main as orbit_main
 
 
