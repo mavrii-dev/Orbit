@@ -2,10 +2,10 @@
 
 **Your daily developer digest, delivered.**
 
-![GitHub stars](https://img.shields.io/github/stars/aliii-codes/Orbit?style=for-the-badge)
-![GitHub forks](https://img.shields.io/github/forks/aliii-codes/Orbit?style=for-the-badge)
-![GitHub issues](https://img.shields.io/github/issues/aliii-codes/Orbit?style=for-the-badge)
-![License](https://img.shields.io/github/license/aliii-codes/Orbit?style=for-the-badge)
+![GitHub stars](https://img.shields.io/github/stars/mavrii-dev/Orbit?style=for-the-badge)
+![GitHub forks](https://img.shields.io/github/forks/mavrii-dev/Orbit?style=for-the-badge)
+![GitHub issues](https://img.shields.io/github/issues/mavrii-dev/Orbit?style=for-the-badge)
+![License](https://img.shields.io/github/license/mavrii-dev/Orbit?style=for-the-badge)
 
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)
 ![PyQt6](https://img.shields.io/badge/PyQt6-GUI-orange?style=for-the-badge&logo=qt)
@@ -51,19 +51,27 @@
 
 1. **Clone & Install**  
    ```bash
-   git clone https://github.com/aliii-codes/Orbit.git
+   git clone https://github.com/mavrii-dev/Orbit.git
    cd Orbit
    uv sync  
    ```
 
 2. **Environment Variables**  
-   Create a `.env` file:
+   Copy the example file and fill in your keys:
+   ```bash
+   cp .env.example .env
+   ```
+   Only the key of the LLM provider you selected is required:
    ```env
    GITHUB_TOKEN=your_github_token
-   GROQ_API_KEY=your_groq_api_key
+   GROQ_API_KEY=your_groq_api_key          # provider: groq (default)
+   OPENAI_API_KEY=your_openai_api_key      # provider: openai
+   ANTHROPIC_API_KEY=your_anthropic_key    # provider: anthropic
    GMAIL_USER=your_gmail@gmail.com
    GMAIL_APP_PASSWORD=your_gmail_app_password
    ```
+   Ollama runs locally and needs no API key. The provider is chosen in the
+   first-run wizard and in **SETTINGS → LLM PROVIDER**.
 
 3. **Run**  
    ```bash
@@ -109,11 +117,15 @@ Orbit/
 ├── tests/                        # pytest test suite
 │   ├── conftest.py
 │   ├── test_config.py
-│   ├── test_hf_fetcher.py
-│   ├── test_reddit_fetcher.py
-│   ├── test_devto_fetcher.py
 │   ├── test_digest_generator.py
-│   └── test_emailer.py
+│   ├── test_devto_fetcher.py
+│   ├── test_emailer.py
+│   ├── test_gh_trending_fetcher.py
+│   ├── test_github_fetcher.py
+│   ├── test_hf_fetcher.py
+│   ├── test_main.py
+│   ├── test_reddit_fetcher.py
+│   └── test_scheduler.py
 ├── Orbit.spec                    # PyInstaller build spec
 ├── main.py                       # Entry point
 └── pyproject.toml
@@ -128,7 +140,7 @@ Orbit/
 
 ## 🐞 Bug Reports & Feature Requests
 
-Use the [issue tracker](https://github.com/aliii-codes/Orbit/issues) for:
+Use the [issue tracker](https://github.com/mavrii-dev/Orbit/issues) for:
 - Bug reports (use the bug template)
 - Feature requests (use the feature template)
 
