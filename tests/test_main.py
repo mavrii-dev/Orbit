@@ -1,6 +1,10 @@
 """Tests for the entry point."""
 
+import builtins
 import logging
+import sys
+
+import pytest
 
 import main as orbit_main
 
@@ -58,6 +62,36 @@ class TestCheckEnvKeys:
         })
 
         assert orbit_main._check_env_keys() is True
+
+
+class TestMissingDependency:
+    def test_a_missing_dependency_is_explained(self, monkeypatch, capsys):
+        """Starting with the system Python must say how to fix it."""
+        real_import = builtins.__import__
+
+        def fake_import(name, *args, **kwargs):
+            if name == "schedule":
+                raise ModuleNotFoundError("No module named 'schedule'", name="schedule")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", fake_import)
+        # The module body only runs when it is not cached, so evict it.
+        monkeypatch.delitem(sys.modules, "Backend.scheduler", raising=False)
+
+        with pytest.raises(SystemExit) as excinfo:
+            orbit_main._import_dependencies()
+
+        assert excinfo.value.code == 1
+        captured = capsys.readouterr()
+        assert "schedule" in captured.err
+        assert "uv sync" in captured.err
+        assert "uv run python main.py" in captured.err
+
+    def test_the_dependencies_are_imported(self):
+        QApplication, start_scheduler, FirstRunWizard, MainWindow = (
+            orbit_main._import_dependencies()
+        )
+        assert all([QApplication, start_scheduler, FirstRunWizard, MainWindow])
 
 
 class TestFileLogging:

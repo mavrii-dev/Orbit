@@ -26,7 +26,7 @@ DEFAULT_CONFIG = {
     "devto_tags": ["python", "ai", "machinelearning"],
     "trending_languages": ["python"],
     "llm_provider": "groq",
-    "llm_model": "llama-3.3-70b-versatile",
+    "llm_model": "openai/gpt-oss-120b",
     "notification_channels": ["email"],
     "slack_webhook_url": "",
     "discord_webhook_url": "",
@@ -52,7 +52,7 @@ LLM_PROVIDER_KEYS = {
 
 # Default model per provider, used when the provider changes.
 LLM_DEFAULT_MODELS = {
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-120b",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-5-haiku-latest",
     "ollama": "ollama/llama3.2",
