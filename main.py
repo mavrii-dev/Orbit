@@ -54,6 +54,36 @@ def _check_env_keys() -> bool:
     return True
 
 
+def _import_dependencies():
+    """Import the GUI and scheduler, with a helpful message when deps are missing.
+
+    The app is often started with the system Python, which does not have the
+    project dependencies installed. A raw ModuleNotFoundError traceback does
+    not say what to do about it.
+    """
+    try:
+        from PyQt6.QtWidgets import QApplication
+
+        from Backend.scheduler import start_scheduler
+        from Frontend.GUI import FirstRunWizard, MainWindow
+    except ModuleNotFoundError as e:
+        logger.error("Missing dependency: %s", e.name)
+        print(
+            f"\nOrbit is missing the '{e.name}' package.\n"
+            "The dependencies are not installed for this Python.\n\n"
+            "Install them and start the app again:\n\n"
+            "    uv sync\n"
+            "    uv run python main.py\n\n"
+            "Or activate the project environment first:\n\n"
+            "    source .venv/bin/activate\n"
+            "    python main.py\n",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+
+    return QApplication, start_scheduler, FirstRunWizard, MainWindow
+
+
 def main():
     # Configure logging
     logging.basicConfig(
@@ -64,10 +94,7 @@ def main():
     _setup_file_logging()
     logger.info("Starting Orbit...")
 
-    from PyQt6.QtWidgets import QApplication
-
-    from Backend.scheduler import start_scheduler
-    from Frontend.GUI import FirstRunWizard, MainWindow
+    QApplication, start_scheduler, FirstRunWizard, MainWindow = _import_dependencies()
 
     app = QApplication(sys.argv)
     app.setQuitOnLastWindowClosed(False)  # Keep running in tray

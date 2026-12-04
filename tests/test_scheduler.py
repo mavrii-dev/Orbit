@@ -178,3 +178,30 @@ class TestRunDigest:
         monkeypatch.setattr(sched, "load_config", lambda: {"email": ""})
 
         assert sched.run_digest() is None
+
+    def test_generation_failure_sends_nothing(self, monkeypatch):
+        """A failed generation must not be sent or saved."""
+        from Backend.digest_generator import DigestGenerationError
+
+        sent = []
+        saved = []
+        monkeypatch.setattr(sched, "load_config", lambda: {
+            "email": "me@example.com",
+            "source_states": {"hf": False, "reddit": False, "devto": False, "trending": False},
+        })
+        monkeypatch.setattr(
+            sched,
+            "orchestrate_fetch",
+            lambda states: ({"github": "GITHUB SECTION"}, {"github": "ok"}),
+        )
+
+        def boom(raw=None):
+            raise DigestGenerationError("Digest generation failed: HTTP 404: model gone")
+
+        monkeypatch.setattr(sched, "generate_digest", boom)
+        monkeypatch.setattr(sched, "send_digest", lambda email, digest: sent.append(digest))
+        monkeypatch.setattr(sched, "save_to_history", lambda digest: saved.append(digest))
+
+        assert sched.run_digest() is None
+        assert sent == []
+        assert saved == []

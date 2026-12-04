@@ -2,6 +2,10 @@ import json
 import logging
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 logger = logging.getLogger(__name__)
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "Frontend", "Data")
@@ -22,10 +26,17 @@ DEFAULT_CONFIG = {
     "devto_tags": ["python", "ai", "machinelearning"],
     "trending_languages": ["python"],
     "llm_provider": "groq",
-    "llm_model": "llama-3.3-70b-versatile",
+    "llm_model": "openai/gpt-oss-120b",
     "notification_channels": ["email"],
     "slack_webhook_url": "",
     "discord_webhook_url": "",
+}
+
+# Environment variables for the webhook channels. They are used when the
+# GUI-saved config has no URL, so a .env-only setup works out of the box.
+WEBHOOK_ENV_KEYS = {
+    "slack": "SLACK_WEBHOOK_URL",
+    "discord": "DISCORD_WEBHOOK_URL",
 }
 
 # Keys that are always needed, independent of the LLM provider.
@@ -41,7 +52,7 @@ LLM_PROVIDER_KEYS = {
 
 # Default model per provider, used when the provider changes.
 LLM_DEFAULT_MODELS = {
-    "groq": "llama-3.3-70b-versatile",
+    "groq": "openai/gpt-oss-120b",
     "openai": "gpt-4o-mini",
     "anthropic": "claude-3-5-haiku-latest",
     "ollama": "ollama/llama3.2",
@@ -79,6 +90,27 @@ def ensure_config() -> None:
     if not os.path.exists(CONFIG_PATH):
         save_config(DEFAULT_CONFIG)
         logger.info("Created default config at %s", CONFIG_PATH)
+
+
+def get_webhook_url(channel: str) -> str:
+    """Return the webhook URL for a notification channel.
+
+    The URL saved in the GUI (config.json) wins. When it is empty, the
+    matching environment variable is used instead, so a .env-only setup
+    keeps working without opening the Settings tab.
+    """
+    name = (channel or "").strip().lower()
+    if not name:
+        return ""
+
+    url = str(load_config().get(f"{name}_webhook_url", "") or "").strip()
+    if url:
+        return url
+
+    env_key = WEBHOOK_ENV_KEYS.get(name)
+    if env_key:
+        return str(os.getenv(env_key, "") or "").strip()
+    return ""
 
 
 def get_llm_provider() -> str:

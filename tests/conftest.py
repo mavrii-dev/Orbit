@@ -20,7 +20,7 @@ def tmp_config_dir(tmp_path):
         "devto_tags": ["python"],
         "trending_languages": ["python"],
         "llm_provider": "groq",
-        "llm_model": "llama-3.3-70b-versatile",
+        "llm_model": "openai/gpt-oss-120b",
         "notification_channels": ["email"],
         "slack_webhook_url": "",
         "discord_webhook_url": "",

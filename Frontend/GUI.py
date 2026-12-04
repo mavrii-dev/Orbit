@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QMainWindow,
     QMenu,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QSystemTrayIcon,
     QTextEdit,
@@ -33,6 +34,7 @@ from Backend.config import (
     LLM_DEFAULT_MODELS,
     ensure_config,
     get_llm_provider,
+    get_webhook_url,
     load_config,
     load_history,
     save_config,
@@ -52,7 +54,22 @@ QMainWindow, QWidget#root {
 }
 QWidget#sidebar {
     background-color: #0f0f0f;
+}
+QScrollArea#sidebar_scroll {
+    background-color: #0f0f0f;
     border-right: 1px solid #1e1e1e;
+}
+QScrollArea#sidebar_scroll QWidget#qt_scrollarea_viewport {
+    background-color: #0f0f0f;
+}
+QScrollArea#page_scroll {
+    background-color: #0a0a0a;
+}
+QScrollArea#page_scroll QWidget#qt_scrollarea_viewport {
+    background-color: #0a0a0a;
+}
+QWidget#page {
+    background-color: #0a0a0a;
 }
 QWidget#main {
     background-color: #0a0a0a;
@@ -234,6 +251,25 @@ QTextEdit {
     padding: 12px;
     line-height: 1.6;
 }
+QCheckBox {
+    color: #c9d1d9;
+    font-size: 13px;
+    spacing: 8px;
+}
+QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #333;
+    border-radius: 3px;
+    background-color: #111;
+}
+QCheckBox::indicator:hover {
+    border-color: #c9a84c;
+}
+QCheckBox::indicator:checked {
+    background-color: #c9a84c;
+    border-color: #c9a84c;
+}
 QScrollBar:vertical {
     background: transparent;
     width: 4px;
@@ -244,6 +280,23 @@ QScrollBar::handle:vertical {
 }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
     height: 0px;
+}
+QScrollBar:horizontal {
+    background: transparent;
+    height: 4px;
+}
+QScrollBar::handle:horizontal {
+    background: #1e1e1e;
+    border-radius: 2px;
+}
+QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+    width: 0px;
+}
+QScrollBar::handle:vertical:hover, QScrollBar::handle:horizontal:hover {
+    background: #c9a84c;
+}
+QAbstractScrollArea {
+    background-color: transparent;
 }
 QFrame#divider {
     background-color: #1e1e1e;
@@ -418,10 +471,16 @@ class FirstRunWizard(QDialog):
         # Remember the chosen provider so only its key is required later on.
         provider = self.provider_input.currentText().strip().lower()
         try:
+            from Backend.digest_generator import get_runtime_model
+
             cfg = load_config()
             previous_provider = str(cfg.get("llm_provider", "groq")).strip().lower()
             model = str(cfg.get("llm_model", "") or "")
-            if not model or model == LLM_DEFAULT_MODELS.get(previous_provider):
+            if (
+                not model
+                or model == LLM_DEFAULT_MODELS.get(previous_provider)
+                or model == get_runtime_model()
+            ):
                 model = LLM_DEFAULT_MODELS.get(provider, model)
             cfg["llm_provider"] = provider
             cfg["llm_model"] = model
@@ -574,6 +633,9 @@ class MainWindow(QMainWindow):
         self.config = load_config()
         self.history = load_history()
         self._pending_digest: str | None = None
+        # The model that was loaded at startup. Used to detect a model that
+        # was replaced at runtime because the provider dropped it.
+        self._loaded_llm_model = str(self.config.get("llm_model", "") or "")
 
         self.setStyleSheet(STYLE)
         self._build_ui()
@@ -586,26 +648,28 @@ class MainWindow(QMainWindow):
 
     # ── System Tray ────────────────────────────────────────
 
-    def _setup_tray(self):
-        # Use a simple built-in icon approach; in production, use a .ico file
-        self.tray_icon = QSystemTrayIcon(self)
+    @staticmethod
+    def _fallback_icon() -> QIcon:
+        """Draw the orbit mark used when no icon file is available."""
+        from PyQt6.QtGui import QColor, QPainter, QPixmap
 
-        # Try to load a custom icon, fall back to a standard pixmap
+        px = QPixmap(32, 32)
+        px.fill(QColor(0, 0, 0, 0))
+        painter = QPainter(px)
+        painter.setBrush(QColor("#c9a84c"))
+        painter.drawEllipse(4, 4, 24, 24)
+        painter.end()
+        return QIcon(px)
+
+    def _setup_tray(self):
+        # A tray icon without an image stays invisible, so a fallback is
+        # always set when no icon file is shipped.
+        self.tray_icon = QSystemTrayIcon(self)
         icon_path = os.path.join(os.path.dirname(__file__), "Data", "orbit.ico")
-        if os.path.exists(icon_path):
-            self.tray_icon.setIcon(QIcon(icon_path))
-        else:
-            pixmap = QIcon.fromTheme("applications-internet").pixmap(32, 32)
-            if pixmap.isNull():
-                # Create a minimal colored icon
-                from PyQt6.QtGui import QColor, QPainter, QPixmap
-                px = QPixmap(32, 32)
-                px.fill(QColor(0, 0, 0, 0))
-                painter = QPainter(px)
-                painter.setBrush(QColor("#c9a84c"))
-                painter.drawEllipse(4, 4, 24, 24)
-                painter.end()
-                self.tray_icon.setIcon(QIcon(px))
+        icon = QIcon(icon_path) if os.path.exists(icon_path) else QIcon()
+        if icon.isNull():
+            icon = self._fallback_icon()
+        self.tray_icon.setIcon(icon)
 
         menu = QMenu()
 
@@ -659,29 +723,32 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
 
         # ── Sidebar ──────────────────────────────────────────
+        # The sidebar holds more content than a short window can show. It
+        # scrolls instead of squeezing its widgets, which used to overlap the
+        # tagline and clip the buttons at the bottom. The spacing below is
+        # kept tight so it still fits without scrolling on a normal screen.
         sidebar = QWidget()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(280)
         sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(28, 36, 28, 28)
+        sidebar_layout.setContentsMargins(28, 24, 28, 24)
         sidebar_layout.setSpacing(0)
 
         brand = QLabel("ORBIT")
         brand.setObjectName("brand")
         sidebar_layout.addWidget(brand)
 
-        sidebar_layout.addSpacing(28)
+        sidebar_layout.addSpacing(18)
 
         tagline = QLabel("Your repos.\nEvery morning.")
         tagline.setObjectName("tagline")
-        tagline.setWordWrap(True)
+        tagline.setWordWrap(False)
         sidebar_layout.addWidget(tagline)
 
         accent = QLabel("Delivered.")
         accent.setObjectName("tagline_accent")
         sidebar_layout.addWidget(accent)
 
-        sidebar_layout.addSpacing(40)
+        sidebar_layout.addSpacing(24)
 
         # Email
         email_lbl = QLabel("RECIPIENT EMAIL")
@@ -694,7 +761,7 @@ class MainWindow(QMainWindow):
         self.email_input.setText(self.config.get("email", ""))
         sidebar_layout.addWidget(self.email_input)
 
-        sidebar_layout.addSpacing(24)
+        sidebar_layout.addSpacing(18)
 
         # GitHub username
         user_lbl = QLabel("GITHUB USERNAME")
@@ -707,7 +774,7 @@ class MainWindow(QMainWindow):
         self.username_input.returnPressed.connect(self.fetch_repos)
         sidebar_layout.addWidget(self.username_input)
 
-        sidebar_layout.addSpacing(12)
+        sidebar_layout.addSpacing(10)
 
         fetch_btn = QPushButton("FETCH REPOS")
         fetch_btn.setObjectName("primary")
@@ -715,20 +782,20 @@ class MainWindow(QMainWindow):
         fetch_btn.clicked.connect(self.fetch_repos)
         sidebar_layout.addWidget(fetch_btn)
 
-        sidebar_layout.addSpacing(8)
+        sidebar_layout.addSpacing(6)
 
         self.status_lbl = QLabel("")
         self.status_lbl.setObjectName("status")
         self.status_lbl.setWordWrap(True)
         sidebar_layout.addWidget(self.status_lbl)
 
-        sidebar_layout.addSpacing(24)
+        sidebar_layout.addSpacing(16)
 
         # Source toggles
         sources_lbl = QLabel("SOURCES")
         sources_lbl.setObjectName("section_title")
         sidebar_layout.addWidget(sources_lbl)
-        sidebar_layout.addSpacing(8)
+        sidebar_layout.addSpacing(6)
 
         self.source_states = self.config.get("source_states", {
             "hf": True, "reddit": True, "devto": True, "trending": True,
@@ -757,9 +824,9 @@ class MainWindow(QMainWindow):
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
             btn.clicked.connect(lambda checked, b=btn, k=key: self.toggle_source(b, k))
             sidebar_layout.addWidget(btn)
-            sidebar_layout.addSpacing(4)
+            sidebar_layout.addSpacing(3)
 
-        sidebar_layout.addSpacing(16)
+        sidebar_layout.addSpacing(12)
 
         # Schedule time
         sched_lbl = QLabel("SCHEDULE TIME")
@@ -791,7 +858,15 @@ class MainWindow(QMainWindow):
         save_btn.clicked.connect(self.save)
         sidebar_layout.addWidget(save_btn)
 
-        layout.addWidget(sidebar)
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setObjectName("sidebar_scroll")
+        sidebar_scroll.setWidget(sidebar)
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        sidebar_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        sidebar_scroll.setFixedWidth(280)
+
+        layout.addWidget(sidebar_scroll)
 
         # ── Main Panel ───────────────────────────────────────
         main = QWidget()
@@ -848,6 +923,9 @@ class MainWindow(QMainWindow):
         self.repo_list = QListWidget()
         self.repo_list.setSelectionMode(QListWidget.SelectionMode.MultiSelection)
         self.repo_list.setMinimumHeight(200)
+        # Long repo descriptions are elided instead of widening the list.
+        self.repo_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.repo_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         repos_layout.addWidget(self.repo_list)
 
         repos_layout.addSpacing(24)
@@ -873,10 +951,12 @@ class MainWindow(QMainWindow):
 
         self.monitored_list = QListWidget()
         self.monitored_list.setMinimumHeight(140)
+        self.monitored_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.monitored_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         repos_layout.addWidget(self.monitored_list)
         self.refresh_monitored()
 
-        self.stack.addWidget(repos_page)
+        self._add_page(repos_page)
 
         # ── Page 1: History ──
         history_page = QWidget()
@@ -908,6 +988,8 @@ class MainWindow(QMainWindow):
 
         self.history_list = QListWidget()
         self.history_list.setMaximumHeight(160)
+        self.history_list.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.history_list.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.history_list.currentRowChanged.connect(self.show_digest)
         history_layout.addWidget(self.history_list)
 
@@ -918,7 +1000,7 @@ class MainWindow(QMainWindow):
         self.digest_view.setPlaceholderText("Select a digest to view...")
         history_layout.addWidget(self.digest_view)
 
-        self.stack.addWidget(history_page)
+        self._add_page(history_page)
 
         # ── Page 2: Settings ──
         settings_page = QWidget()
@@ -971,8 +1053,9 @@ class MainWindow(QMainWindow):
         settings_layout.addWidget(llm_model_lbl)
         settings_layout.addSpacing(4)
         self.llm_model_input = QLineEdit()
-        self.llm_model_input.setPlaceholderText("llama-3.3-70b-versatile")
-        self.llm_model_input.setText(self.config.get("llm_model", "llama-3.3-70b-versatile"))
+        default_model = LLM_DEFAULT_MODELS.get("groq", "")
+        self.llm_model_input.setPlaceholderText(default_model)
+        self.llm_model_input.setText(self.config.get("llm_model", default_model))
         settings_layout.addWidget(self.llm_model_input)
         settings_layout.addSpacing(16)
 
@@ -987,7 +1070,7 @@ class MainWindow(QMainWindow):
         for ch in ["email", "slack", "discord"]:
             cb = QCheckBox(ch.capitalize())
             cb.setChecked(ch in channels)
-            cb.setStyleSheet("color: #c9d1d9; font-size: 13px;")
+            cb.setStyleSheet("")
             settings_layout.addWidget(cb)
             self.channel_checks[ch] = cb
 
@@ -999,7 +1082,7 @@ class MainWindow(QMainWindow):
         settings_layout.addWidget(webhook_lbl)
         settings_layout.addSpacing(4)
         self.slack_webhook_input = QLineEdit()
-        self.slack_webhook_input.setText(self.config.get("slack_webhook_url", ""))
+        self.slack_webhook_input.setText(get_webhook_url("slack"))
         self.slack_webhook_input.setPlaceholderText("https://hooks.slack.com/...")
         settings_layout.addWidget(self.slack_webhook_input)
         settings_layout.addSpacing(8)
@@ -1009,17 +1092,32 @@ class MainWindow(QMainWindow):
         settings_layout.addWidget(discord_lbl)
         settings_layout.addSpacing(4)
         self.discord_webhook_input = QLineEdit()
-        self.discord_webhook_input.setText(self.config.get("discord_webhook_url", ""))
+        self.discord_webhook_input.setText(get_webhook_url("discord"))
         self.discord_webhook_input.setPlaceholderText("https://discord.com/api/webhooks/...")
         settings_layout.addWidget(self.discord_webhook_input)
 
         settings_layout.addStretch()
-        self.stack.addWidget(settings_page)
+        self._add_page(settings_page)
 
         self.refresh_history()
         layout.addWidget(main)
 
     # ── Tab switching ──────────────────────────────────────
+
+    def _add_page(self, page: QWidget) -> None:
+        """Add a page to the stack inside a scroll area.
+
+        A page can hold more content than a short window can show. Scrolling
+        keeps every control reachable instead of clipping it at the bottom.
+        """
+        page.setObjectName("page")
+        area = QScrollArea()
+        area.setObjectName("page_scroll")
+        area.setWidget(page)
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        self.stack.addWidget(area)
 
     def switch_tab(self, index: int):
         self.stack.setCurrentIndex(index)
@@ -1159,6 +1257,8 @@ class MainWindow(QMainWindow):
     # ── Save config ────────────────────────────────────────
 
     def save(self):
+        from Backend.digest_generator import get_runtime_model
+
         self.config["email"] = self.email_input.text().strip()
         self.config["source_states"] = self.source_states
         self.config["schedule_time"] = self.schedule_time.time().toString("HH:mm")
@@ -1175,11 +1275,25 @@ class MainWindow(QMainWindow):
         provider = self.llm_provider_input.text().strip().lower() or "groq"
         previous_provider = str(self.config.get("llm_provider", "groq")).strip().lower()
         model = self.llm_model_input.text().strip()
+
+        # A model the provider dropped is replaced at runtime. Adopt that
+        # change unless the field was edited by hand in the meantime.
+        disk_model = str(load_config().get("llm_model", "") or "")
+        if model == self._loaded_llm_model and disk_model and disk_model != model:
+            model = disk_model
+            self.llm_model_input.setText(disk_model)
+
         previous_default = LLM_DEFAULT_MODELS.get(previous_provider)
-        if not model or (previous_default and model == previous_default):
+        provider_changed = provider != previous_provider
+        if (
+            not model
+            or (previous_default and model == previous_default)
+            or (provider_changed and model == get_runtime_model())
+        ):
             model = LLM_DEFAULT_MODELS.get(provider, model)
         self.config["llm_provider"] = provider
         self.config["llm_model"] = model or LLM_DEFAULT_MODELS.get(provider, "")
+        self._loaded_llm_model = self.config["llm_model"]
 
         channels = [ch for ch, cb in self.channel_checks.items() if cb.isChecked()]
         self.config["notification_channels"] = channels if channels else ["email"]

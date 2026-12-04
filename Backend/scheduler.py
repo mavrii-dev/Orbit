@@ -5,7 +5,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import schedule
 
 from Backend.config import load_config, save_to_history
-from Backend.digest_generator import generate_digest
+from Backend.digest_generator import DigestGenerationError, generate_digest
 from Backend.emailer import send_digest
 from Backend.sources import get_enabled_sources
 
@@ -83,7 +83,13 @@ def run_digest() -> dict[str, bool] | None:
     fetch_results, source_status = orchestrate_fetch(source_states)
     logger.info("Source status: %s", source_status)
 
-    digest = generate_digest(raw=build_raw_text(fetch_results))
+    try:
+        digest = generate_digest(raw=build_raw_text(fetch_results))
+    except DigestGenerationError as e:
+        # Nothing is sent and nothing is saved to the history: a failed
+        # generation is not a digest.
+        logger.error("Digest generation failed — nothing was sent: %s", e)
+        return None
 
     results = send_digest(email, digest)
     logger.info("Digest sent. Results: %s", results)

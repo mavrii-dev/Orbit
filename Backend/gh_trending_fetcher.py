@@ -3,9 +3,10 @@ import logging
 import requests
 from bs4 import BeautifulSoup
 from bs4.element import Tag
-from tenacity import retry, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from Backend.config import load_config
+from Backend.http_utils import describe_error, is_transient
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,11 @@ def _extract_stars(article: Tag) -> str:
     return UNKNOWN_STARS
 
 
-@retry(stop=stop_after_attempt(3), wait=wait_exponential(min=1, max=10))
+@retry(
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(min=1, max=10),
+    retry=retry_if_exception(is_transient),
+)
 def _fetch_language_trending(language: str, since: str = "daily") -> list[dict]:
     """Fetch trending repos for a single language."""
     url = f"{GH_TRENDING_BASE_URL}/{language}?since={since}"
@@ -71,7 +76,7 @@ def fetch_gh_trending(languages: list[str] | None = None) -> list[dict]:
         try:
             repos.extend(_fetch_language_trending(lang))
         except Exception as e:
-            logger.error("GitHub Trending error [%s]: %s", lang, e)
+            logger.error("GitHub Trending error [%s]: %s", lang, describe_error(e))
     return repos
 
 

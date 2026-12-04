@@ -2,7 +2,9 @@
 
 from unittest.mock import patch
 
-from Backend.digest_generator import generate_digest
+import pytest
+
+from Backend.digest_generator import DigestGenerationError, generate_digest
 
 
 class TestGenerateDigest:
@@ -41,17 +43,87 @@ class TestGenerateDigest:
             assert result == "Mock digest"
             assert "Test Paper" in mock_llm.call_args[0][0]
 
-    def test_llm_failure_returns_error_message(self, sample_github_repo_data):
+    def test_llm_failure_raises_an_error(self, sample_github_repo_data):
+        """A failed generation must not be turned into a digest."""
         with patch("Backend.digest_generator._call_llm") as mock_llm:
             mock_llm.side_effect = Exception("API down")
-            result = generate_digest(digest_data=sample_github_repo_data)
-            assert "Digest generation failed" in result
-            assert "API down" in result
-            assert "Raw data has been logged." in result
-            # The raw source data must not leak into the digest.
-            assert "test/repo" not in result
-            assert "Fix bug" not in result
-            assert "GITHUB REPO ACTIVITY" not in result
+            with pytest.raises(DigestGenerationError) as excinfo:
+                generate_digest(digest_data=sample_github_repo_data)
+
+            assert "API down" in str(excinfo.value)
+            # The raw source data must not leak into the error message.
+            assert "test/repo" not in str(excinfo.value)
+            assert "Fix bug" not in str(excinfo.value)
+            assert "GITHUB REPO ACTIVITY" not in str(excinfo.value)
+
+    def test_llm_failure_does_not_return_a_digest(self, sample_github_repo_data):
+        with patch("Backend.digest_generator._call_llm") as mock_llm:
+            mock_llm.side_effect = Exception("API down")
+            with pytest.raises(DigestGenerationError):
+                generate_digest(digest_data=sample_github_repo_data)
+
+
+class TestMissingModelFallback:
+    """A model the provider dropped must not break every future digest."""
+
+    def test_model_not_found_is_detected(self):
+        from Backend.digest_generator import _is_model_missing
+        from Backend.http_utils import http_status
+
+        class _Response:
+            status_code = 404
+
+        error = Exception("boom")
+        error.response = _Response()
+        assert _is_model_missing(error) is True
+        assert http_status(error) == 404
+
+    def test_model_not_found_is_detected_from_the_message(self):
+        from Backend.digest_generator import _is_model_missing
+
+        error = Exception("The model `old-model` does not exist or you do not have access to it.")
+        assert _is_model_missing(error) is True
+
+    def test_other_errors_are_not_model_errors(self):
+        from Backend.digest_generator import _is_model_missing
+
+        assert _is_model_missing(Exception("rate limit reached")) is False
+
+    def test_a_missing_model_is_replaced(self, tmp_config_dir):
+        """The digest is generated with a model the provider still serves."""
+        from Backend import digest_generator
+
+        calls = []
+
+        def fake_call_llm(prompt, temperature=0.5):
+            calls.append(prompt)
+            if len(calls) == 1:
+                raise Exception(
+                    "The model `gone-model` does not exist or you do not have access to it."
+                )
+            return "Mock digest output"
+
+        with patch.object(digest_generator, "_call_llm", side_effect=fake_call_llm):
+            with patch.object(
+                digest_generator,
+                "_pick_replacement_model",
+                return_value="openai/gpt-oss-120b",
+            ):
+                result = generate_digest(raw="=== SECTION ===\n- an item")
+
+        assert result == "Mock digest output"
+        assert len(calls) == 2
+
+    def test_the_replacement_model_is_saved(self, tmp_config_dir):
+        from Backend import digest_generator
+        from Backend.config import load_config
+
+        with patch.object(
+            digest_generator, "_pick_replacement_model", return_value="openai/gpt-oss-120b"
+        ):
+            digest_generator._switch_model("openai/gpt-oss-120b")
+
+        assert load_config()["llm_model"] == "openai/gpt-oss-120b"
 
 
 class TestFormatSourceData:

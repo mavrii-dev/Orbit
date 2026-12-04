@@ -130,3 +130,44 @@ class TestFetchHFData:
 
         result = fetch_hf_data()
         assert len(result["papers"]) == 5
+
+    @responses.activate
+    def test_models_use_a_valid_sort_parameter(self, sample_hf_models):
+        """The API rejects "trending" with a 400; "trendingScore" is valid."""
+        responses.add(
+            responses.GET,
+            HF_PAPERS_API,
+            json=[],
+            status=200,
+        )
+        responses.add(
+            responses.GET,
+            HF_MODELS_API,
+            json=sample_hf_models,
+            status=200,
+        )
+
+        fetch_hf_data()
+
+        assert "sort=trendingScore" in responses.calls[-1].request.url
+
+    @responses.activate
+    def test_invalid_sort_is_not_retried(self):
+        """A 400 from the API must not be retried three times."""
+        responses.add(
+            responses.GET,
+            HF_PAPERS_API,
+            json=[],
+            status=200,
+        )
+        responses.add(
+            responses.GET,
+            HF_MODELS_API,
+            json={"error": "Invalid sort parameter"},
+            status=400,
+        )
+
+        result = fetch_hf_data()
+
+        assert result["models"] == []
+        assert len(responses.calls) == 2
