@@ -33,6 +33,7 @@ from Backend.config import (
     LLM_DEFAULT_MODELS,
     ensure_config,
     get_llm_provider,
+    get_webhook_url,
     load_config,
     load_history,
     save_config,
@@ -999,7 +1000,7 @@ class MainWindow(QMainWindow):
         settings_layout.addWidget(webhook_lbl)
         settings_layout.addSpacing(4)
         self.slack_webhook_input = QLineEdit()
-        self.slack_webhook_input.setText(self.config.get("slack_webhook_url", ""))
+        self.slack_webhook_input.setText(get_webhook_url("slack"))
         self.slack_webhook_input.setPlaceholderText("https://hooks.slack.com/...")
         settings_layout.addWidget(self.slack_webhook_input)
         settings_layout.addSpacing(8)
@@ -1009,7 +1010,7 @@ class MainWindow(QMainWindow):
         settings_layout.addWidget(discord_lbl)
         settings_layout.addSpacing(4)
         self.discord_webhook_input = QLineEdit()
-        self.discord_webhook_input.setText(self.config.get("discord_webhook_url", ""))
+        self.discord_webhook_input.setText(get_webhook_url("discord"))
         self.discord_webhook_input.setPlaceholderText("https://discord.com/api/webhooks/...")
         settings_layout.addWidget(self.discord_webhook_input)
 

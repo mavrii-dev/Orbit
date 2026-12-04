@@ -11,6 +11,7 @@ from Backend.emailer import (
     send_digest,
     send_digest_discord,
     send_digest_email,
+    send_digest_slack,
 )
 
 
@@ -91,6 +92,49 @@ class TestSplitForDiscord:
         assert "".join(chunks) == text
 
 
+class TestSendDigestSlack:
+    def _enable_slack(self, tmp_config_dir):
+        import Backend.config as cfg
+        cfg_data = cfg.load_config()
+        cfg_data["slack_webhook_url"] = "https://hooks.slack.com/services/test"
+        cfg.save_config(cfg_data)
+
+    def test_missing_webhook_returns_false(self, tmp_config_dir, monkeypatch):
+        monkeypatch.delenv("SLACK_WEBHOOK_URL", raising=False)
+        assert send_digest_slack("digest") is False
+
+    def test_env_webhook_is_used_when_config_is_empty(self, tmp_config_dir, monkeypatch):
+        monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/from-env")
+        urls = []
+
+        def fake_post(url, json=None, timeout=None):
+            urls.append(url)
+            response = MagicMock()
+            response.raise_for_status = MagicMock()
+            return response
+
+        monkeypatch.setattr(requests, "post", fake_post)
+
+        assert send_digest_slack("digest") is True
+        assert urls == ["https://hooks.slack.com/services/from-env"]
+
+    def test_config_webhook_wins_over_env(self, tmp_config_dir, monkeypatch):
+        self._enable_slack(tmp_config_dir)
+        monkeypatch.setenv("SLACK_WEBHOOK_URL", "https://hooks.slack.com/services/from-env")
+        urls = []
+
+        def fake_post(url, json=None, timeout=None):
+            urls.append(url)
+            response = MagicMock()
+            response.raise_for_status = MagicMock()
+            return response
+
+        monkeypatch.setattr(requests, "post", fake_post)
+
+        assert send_digest_slack("digest") is True
+        assert urls == ["https://hooks.slack.com/services/test"]
+
+
 class TestSendDigestDiscord:
     def _enable_discord(self, tmp_config_dir):
         import Backend.config as cfg
@@ -133,8 +177,34 @@ class TestSendDigestDiscord:
         joined = "\n".join(p["embeds"][0]["description"] for p in posts)
         assert joined == long_text
 
-    def test_missing_webhook_returns_false(self, tmp_config_dir):
+    def test_missing_webhook_returns_false(self, tmp_config_dir, monkeypatch):
+        monkeypatch.delenv("DISCORD_WEBHOOK_URL", raising=False)
         assert send_digest_discord("digest") is False
+
+    def test_env_webhook_is_used_when_config_is_empty(self, tmp_config_dir, monkeypatch):
+        """A .env-only setup must work without the GUI having saved a URL."""
+        monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/from-env")
+        posts = self._capture_posts(monkeypatch)
+
+        assert send_digest_discord("digest") is True
+        assert len(posts) == 1
+
+    def test_config_webhook_wins_over_env(self, tmp_config_dir, monkeypatch):
+        self._enable_discord(tmp_config_dir)
+        monkeypatch.setenv("DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/from-env")
+
+        urls = []
+
+        def fake_post(url, json=None, timeout=None):
+            urls.append(url)
+            response = MagicMock()
+            response.raise_for_status = MagicMock()
+            return response
+
+        monkeypatch.setattr(requests, "post", fake_post)
+
+        assert send_digest_discord("digest") is True
+        assert urls == ["https://discord.com/api/webhooks/test"]
 
 
 class TestSendDigest:

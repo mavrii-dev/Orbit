@@ -2,6 +2,10 @@ import json
 import logging
 import os
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 logger = logging.getLogger(__name__)
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "Frontend", "Data")
@@ -26,6 +30,13 @@ DEFAULT_CONFIG = {
     "notification_channels": ["email"],
     "slack_webhook_url": "",
     "discord_webhook_url": "",
+}
+
+# Environment variables for the webhook channels. They are used when the
+# GUI-saved config has no URL, so a .env-only setup works out of the box.
+WEBHOOK_ENV_KEYS = {
+    "slack": "SLACK_WEBHOOK_URL",
+    "discord": "DISCORD_WEBHOOK_URL",
 }
 
 # Keys that are always needed, independent of the LLM provider.
@@ -79,6 +90,27 @@ def ensure_config() -> None:
     if not os.path.exists(CONFIG_PATH):
         save_config(DEFAULT_CONFIG)
         logger.info("Created default config at %s", CONFIG_PATH)
+
+
+def get_webhook_url(channel: str) -> str:
+    """Return the webhook URL for a notification channel.
+
+    The URL saved in the GUI (config.json) wins. When it is empty, the
+    matching environment variable is used instead, so a .env-only setup
+    keeps working without opening the Settings tab.
+    """
+    name = (channel or "").strip().lower()
+    if not name:
+        return ""
+
+    url = str(load_config().get(f"{name}_webhook_url", "") or "").strip()
+    if url:
+        return url
+
+    env_key = WEBHOOK_ENV_KEYS.get(name)
+    if env_key:
+        return str(os.getenv(env_key, "") or "").strip()
+    return ""
 
 
 def get_llm_provider() -> str:

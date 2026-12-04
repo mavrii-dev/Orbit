@@ -73,6 +73,16 @@
    Ollama runs locally and needs no API key. The provider is chosen in the
    first-run wizard and in **SETTINGS → LLM PROVIDER**.
 
+   Optional — Slack and Discord digests:
+   ```env
+   SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...
+   DISCORD_WEBHOOK_URL=https://discord.com/api/webhooks/...
+   ```
+   These can also be pasted into **SETTINGS → NOTIFICATION CHANNELS**. The
+   value saved in the app wins; the environment variable is the fallback when
+   the app has none. Either way, the channel itself must be ticked in
+   **NOTIFICATION CHANNELS** for the digest to be sent there.
+
 3. **Run**  
    ```bash
    python main.py

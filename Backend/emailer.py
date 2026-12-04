@@ -7,7 +7,7 @@ from email.mime.text import MIMEText
 import mistune
 from dotenv import load_dotenv
 
-from Backend.config import load_config
+from Backend.config import get_webhook_url, load_config
 
 load_dotenv()
 
@@ -98,8 +98,7 @@ def send_digest_slack(digest_text: str) -> bool:
     """Send digest to Slack via webhook. Returns True on success."""
     import requests as req
 
-    config = load_config()
-    webhook_url = config.get("slack_webhook_url", "")
+    webhook_url = get_webhook_url("slack")
     if not webhook_url:
         logger.warning("Slack webhook URL not configured")
         return False
@@ -150,8 +149,7 @@ def send_digest_discord(digest_text: str) -> bool:
     """Send digest to Discord via webhook. Returns True on success."""
     import requests as req
 
-    config = load_config()
-    webhook_url = config.get("discord_webhook_url", "")
+    webhook_url = get_webhook_url("discord")
     if not webhook_url:
         logger.warning("Discord webhook URL not configured")
         return False
